@@ -7,7 +7,7 @@ A personal Chromium browser for Windows, built on Electron. Two ideas drive it: 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Run from source. Saving in `ui/` reloads the window, saving in `src/` restarts the app. Ctrl+Alt+I inspects Siteline's own interface. |
-| `npm test` | Unit tests, then about 130 end-to-end checks in the real browser. Screenshots land in `shots/`: look at them after any visual change. To save time run the parts side by side: `node test/e2e.js 1` and `2`, `node test/settings.js 1`, `2` and `3`, `node test/menus.js 1`, `2` and `3`, `node test/extras.js`, `node test/passwords.js`. Only part 2 of the menu tests touches the real clipboard, and it puts back what was there; it fails while Windows is locked, because no program can open the clipboard then. |
+| `npm test` | Unit tests, then about 130 end-to-end checks in the real browser. Screenshots land in `shots/`: look at them after any visual change. To save time run the parts side by side: `node test/e2e.js 1` and `2`, `node test/settings.js 1`, `2` and `3`, `node test/menus.js 1`, `2` and `3`, `node test/extras.js`, `node test/touch.js`, `node test/passwords.js`. Not while the computer is busy, with a game for example: tests then fail that are fine. Only part 2 of the menu tests touches the real clipboard, and it puts back what was there; it fails while Windows is locked, because no program can open the clipboard then. |
 | `npm run ship` | Test, raise the version, commit, tag, push. GitHub builds the installer and installed copies update themselves. For a bigger step: `npm version minor`. |
 | `npm run dist` | Build the installer here, into `dist/`, without publishing. |
 | `gh workflow run release.yml` | Practice run: GitHub tests and builds, and publishes nothing. |
@@ -41,6 +41,7 @@ Three copies never share data: the installed app uses `%APPDATA%\Siteline`, sour
 - `ui/split.js` split view: two tabs that know each other. `cur()` is the active page, `beside(cur())` the other one on show
 - `ui/quick.js` quick search (Ctrl+K): tabs, commands, bookmarks and history. A new command goes into `commands()`
 - `ui/peek.js` the card under a tab when the mouse rests on it
+- `ui/touch.js` two fingers on a touchpad: swiping goes back and forward, pinching magnifies the page. `frame()` puts every page (`t.wv`) into a frame that can scroll (`t.pane`)
 - `ui/ui.js` the rest of the interface, plain JavaScript
 - `.github/workflows/` `release.yml` builds on a version tag, `engine.yml` updates Chromium every week
 
@@ -67,6 +68,7 @@ This browser holds passwords and updates itself. Don't loosen any of these to ma
 - A new shortcut goes into `PAGE_FIRST` if sites use the key too: it works through a menu bar that is never shown, so the page gets the key first. Only tabs, the address field, zoom and passwords are in `KEYS`, where Siteline comes first.
 - Closing a tab, a window or Siteline by hand asks first when the page would lose unsaved words (`mayClose()`, `closeTabs()`). Code that closes tabs for the person goes through `closeTabs()`.
 - Whatever the page menu asks a page first is given 300 ms, so a page that hangs can't hold the menu up.
+- The frame around a page has room to its left and right only. With room above or below, a page at its top doesn't follow at once when the fingers turn round. Show, hide and place `t.pane`, not `t.wv`, and divide by `t.mag` to get from the window to the page's own pixels.
 - When the mouse jumps between a page and the interface, neither hears it enter or leave. Something that must close then asks the page with `watch` (see `peek.js`).
 - Fix the cause when a test fails; don't relax the test.
 
