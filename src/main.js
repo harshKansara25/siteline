@@ -142,12 +142,20 @@ function keys(wc, own) { // own: Siteline's interface, where no page comes first
     const k = i.key.toLowerCase(); let cmd;
     if (i.control && !i.alt) { const c = (i.shift && k !== '+' ? 'shift+' : '') + k; cmd = /^[1-9]$/.test(k) ? 'tab-' + k : KEYS[c] || (own && PAGE_FIRST[c]); }
     else if (i.alt && !i.control) cmd = { arrowleft: 'back', arrowright: 'forward', home: 'home' }[k];
-    else if (!i.control && !i.alt) cmd = { f5: 'reload', f12: 'devtools', f11: 'fullscreen', f9: own && 'reader' }[k];
+    else if (!i.control && !i.alt) cmd = { f5: 'reload', f12: 'devtools', f11: 'fullscreen', f9: own && 'reader', browserback: 'back', browserforward: 'forward' }[k];
     if (DEV && i.control && i.alt && k === 'i') { e.preventDefault(); return win.webContents.openDevTools({ mode: 'detach' }); } // inspect Siteline's own interface
     if (cmd === 'fullscreen') { e.preventDefault(); return win.setFullScreen(!win.isFullScreen()); }
     if (cmd) { e.preventDefault(); tell('cmd', cmd); }
   });
 }
+/* ---------- side buttons of a mouse ---------- */
+// Over a page they arrive as mouse buttons, over the top row and from some mouse programs as a command from Windows.
+const SIDE = { back: -1, forward: 1, 'browser-backward': -1, 'browser-forward': 1 };
+// A page that uses them itself, such as a game, says so and keeps them. A page that hangs says nothing, and neither does a frame.
+const sideButton = (wc, go, own) => wc.on('before-mouse-event', (_e, m) => {
+  const d = m.type === 'mouseUp' && SIDE[m.button]; if (!d) return; if (own) return go(d);
+  const done = used => { clearTimeout(wait); ipcMain.off('page:button', hear); if (!used && !wc.isDestroyed()) go(d); }, hear = (e, used) => { if (e.sender === wc) done(used); }, wait = setTimeout(done, 150); ipcMain.on('page:button', hear);
+});
 /* ---------- right-click menus ----------
    The interface draws the menu, so it can be glass. What was clicked stays here: the interface only names what to do with it. */
 let menuOpen = false, spot = null, spotN = 0;
@@ -190,6 +198,7 @@ function openWindow(wc, url) {
   const name = () => w.setTitle(`${siteOf(c.getURL())?.host || 'Siteline'} \u2014 ${c.getTitle()}`);
   w.on('page-title-updated', e => { e.preventDefault(); name(); }); c.on('did-navigate', () => { name(); refused(c, c.getURL(), [wc.isDestroyed() ? '' : wc.getURL()]); });
   c.setWindowOpenHandler(d => { if (isWeb(d.url)) inMain({ url: d.url, priv: !c.session.isPersistent() }); return { action: 'deny' }; });
+  const side = d => d < 0 ? h.goBack() : h.goForward(); sideButton(c, side); w.on('app-command', (_e, cmd) => { if (SIDE[cmd]) side(SIDE[cmd]); });
   c.on('before-input-event', (e, i) => {
     if (i.type !== 'keyDown') return; const k = i.key.toLowerCase(), z = d => c.setZoomLevel(d ? c.getZoomLevel() + d : 0);
     const f = i.control && !i.alt ? { w: () => w.close(), r: () => c.reload(), p: () => c.print(), '=': () => z(.5), '+': () => z(.5), '-': () => z(-.5), 0: () => z(0) }[k] : i.alt ? { arrowleft: () => h.goBack(), arrowright: () => h.goForward() }[k] : { f5: () => c.reload(), f12: () => c.openDevTools() }[k];
@@ -275,7 +284,7 @@ app.on('web-contents-created', (_e, wc) => {
     wc.on('context-menu', (_e, p) => { if (wc !== win?.webContents) menu(wc, p); });
     return;
   }
-  keys(wc); ads?.watch(wc);
+  keys(wc); ads?.watch(wc); sideButton(wc, d => tell('step', { d, id: wc.id }));
   wc.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseDown') wc.clicked = { x: m.x, y: m.y, t: Date.now() }; if (/^mouse(Down|Wheel)$/.test(m.type)) unframe(wc); else if (m.type === 'mouseUp' && m.button === 'left') setTimeout(() => inFrame(wc), 60); });
   const id = wc.id; wc.born = { size: prefs.fontSize || 16, font: prefs.font || '' };
   wc.on('did-navigate', () => { framed.delete(id); typed.delete(id); busy.delete(id); wc.textKey = null; dressText(wc); });
@@ -503,6 +512,7 @@ async function openMain() {
   keys(win.webContents, true);
   win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('context-menu', (_e, p) => context(win.webContents, p)); win.webContents.on('did-start-loading', () => { menuOpen = false; }); win.on('blur', () => { if (menuOpen) tell('menu-key', 'Escape'); });
+  sideButton(win.webContents, d => tell('step', { d }), true); win.on('app-command', (_e, cmd) => { if (SIDE[cmd]) tell('step', { d: SIDE[cmd] }); });
   sure = false; win.on('close', e => {
     if (!win.isMaximized() && !win.isFullScreen()) store.set('bounds', win.getBounds());
     if (!sure && typed.size) { e.preventDefault(); mayQuit().then(ok => { if (ok) win?.close(); else if (next !== null) { next = null; store.set('resume', false); } }); }

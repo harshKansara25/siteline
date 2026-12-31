@@ -19,6 +19,10 @@ addEventListener('pointerdown', () => host('tap'), true);
 // While a tab's preview is open: tell once when the mouse moves here. The interface doesn't hear it leave a tab when it jumps straight into the page.
 const here = () => host('in'); ipcRenderer.on('watch', () => addEventListener('pointermove', here, { once: true, capture: true }));
 
+// A mouse's side buttons go back and forward, unless the page uses them itself.
+let used = false; addEventListener('mousedown', e => { if (e.button > 2) setTimeout(() => { used = e.defaultPrevented; }); }, true);
+addEventListener('mouseup', e => { if (e.button > 2) setTimeout(() => ipcRenderer.send('page:button', used || e.defaultPrevented)); }, true);
+
 const PW = 'input[type=password]';
 addEventListener('focusin', e => { if (e.target.matches?.('input')) host('login', !!(e.target.matches(PW) || userFor(null) === e.target)); });
 function userFor(pw) {

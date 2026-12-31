@@ -59,7 +59,7 @@ async function pageMenu(d) {
   else if (d.sel && !d.edit) g.push([item('copy', 'Copy', on('copy'), { key: 'Ctrl+C' })]);
   if (!g.length) {
     const ad = S.settings.ads !== false ? await call('ads', t.wc).catch(() => null) : null, src = isSource(d.url);
-    g.push([item('back', 'Back', () => t.wv.goBack(), { key: 'Alt+Left', off: !d.back }), item('fwd', 'Forward', () => t.wv.goForward(), { key: 'Alt+Right', off: !d.fwd }), item('reload', 'Reload', reload, { key: 'Ctrl+R' })],
+    g.push([item('back', 'Back', () => step(t, -1), { key: 'Alt+Left', off: !d.back }), item('fwd', 'Forward', () => step(t, 1), { key: 'Alt+Right', off: !d.fwd }), item('reload', 'Reload', reload, { key: 'Ctrl+R' })],
       [item('down', 'Save as\u2026', async () => { if (await call('save-as', t.wc)) toast('Page saved'); }, { key: 'Ctrl+S' }), item('print', 'Print\u2026', () => call('print', t.wc), { key: 'Ctrl+P' })],
       !src && [onWeb(d.url) && item('lang', `Translate to ${LANG()}`, open(`https://translate.google.com/translate?sl=auto&tl=${encodeURIComponent(S.lang || 'en')}&u=${encodeURIComponent(d.url)}`)), item('qr', 'Create QR code', openQr), !t.priv && item('mark', 'Add bookmark', () => mark1(false), { key: 'Ctrl+D' }), !t.priv && item('pin', 'Add to start page', () => pinPage(t)), ad?.site && item('guard', ad.off ? 'Block ads here' : 'Allow ads here', async () => { await call('ads-site', t.wc, ad.off); toast(ad.off ? `Blocking ads on ${ad.site}` : `Ads allowed on ${ad.site}`); reload(); }, { key: !ad.off && ad.blocked ? `${ad.blocked} blocked` : '' })],
       [!src && item('code', 'View page source', () => viewSource(t), { key: 'Ctrl+U' })]);
