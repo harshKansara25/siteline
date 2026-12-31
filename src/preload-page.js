@@ -14,6 +14,7 @@ const look = colour;
 addEventListener('DOMContentLoaded', () => { look(); setTimeout(look, 600); setTimeout(look, 2500); });
 addEventListener('load', look);
 setInterval(() => { if (!document.hidden) look(); }, 5000);
+for (const n of ['focusin', 'close']) addEventListener(n, e => { if (e.target.matches?.('dialog[data-reader]')) setTimeout(look); }, true); // Reader came or went
 addEventListener('pointerdown', () => host('tap'), true);
 
 const PW = 'input[type=password]';
