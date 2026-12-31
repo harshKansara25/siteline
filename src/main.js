@@ -184,8 +184,8 @@ async function savePage(wc, pdf) {
   return true;
 }
 // how: all of the page, what is in view, or that on the clipboard. The picture is taken first, so it shows the page as it was when you asked.
-async function picture(wc, how) {
-  const img = await (how === 'all' ? whole(wc, onWhite) : wc.capturePage().then(onWhite)).catch(() => null); if (!img || img.isEmpty()) throw new Error('The picture didn\u2019t work. Try again when the page has finished loading.');
+async function picture(wc, how, part) { // part: what is in view of a magnified page
+  const img = await (how === 'all' ? whole(wc, onWhite) : (part ? wc.capturePage(part) : wc.capturePage()).then(onWhite)).catch(() => null); if (!img || img.isEmpty()) throw new Error('The picture didn\u2019t work. Try again when the page has finished loading.');
   if (how === 'copy') { clipboard.writeImage(img); return true; }
   const name = (wc.getTitle() || 'page').replace(/[<>:"/\\|?*]/g, '_').slice(0, 120), { canceled, filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(wc) || win, { title: 'Save picture', defaultPath: path.join(folder(), name + '.png'), filters: [{ name: 'Picture', extensions: ['png'] }] }); if (canceled) return false;
   try { fs.writeFileSync(filePath, img.toPNG()); } catch { throw new Error('Couldn\u2019t save it there. Try another name or folder.'); }
@@ -437,10 +437,12 @@ const api = {
     const wc = guest(id), at = [], ok = await new Promise(done => { const end = v => { clearTimeout(late); wc.off('input-event', hear); done(v); }, hear = (_e, i) => { if (i.type !== 'mouseWheel') return; if (i.modifiers.includes('shift')) return end(false); at.push(performance.now()); if (at.length > 4 && at.at(-1) - at.at(-5) < 100) end(true); }, late = setTimeout(end, 250, false); wc.on('input-event', hear); });
     const no = ok && await Promise.race([wc.executeJavaScriptInIsolatedWorld(990, [{ code: '[document.documentElement, document.body].some(e => e && getComputedStyle(e).overscrollBehaviorX !== "auto")' }]), new Promise(r => setTimeout(r, 150, false))]).catch(() => false); return no ? null : ok;
   },
+  // Does the page use a pinch itself? In Chrome it hears of one as Ctrl with the wheel, but Electron tells pages in tabs nothing.
+  pinch: (id, x, y, by) => Promise.race([guest(id).executeJavaScriptInIsolatedWorld(990, [{ code: `!(document.elementFromPoint(${+x}, ${+y}) || document).dispatchEvent(new WheelEvent('wheel', { deltaY: ${+by}, clientX: ${+x}, clientY: ${+y}, ctrlKey: true, bubbles: true, cancelable: true, composed: true, view: window }))` }]), new Promise(r => setTimeout(r, 150, false))]),
   'menu-open': on => { menuOpen = !!on; },
   'page-act': (n, what, arg) => { if (!spot || spot.n !== n || spot.wc.isDestroyed()) throw new Error('That page has changed. Right-click it again.'); return void ON_PAGE[what]?.(spot.wc, spot.p, arg); },
   'open-window': (id, u) => openWindow(guest(id), u),
-  'save-as': id => savePage(guest(id)), 'save-page': id => savePage(guest(id), true), picture: (id, how) => picture(guest(id), how),
+  'save-as': id => savePage(guest(id)), 'save-page': id => savePage(guest(id), true), picture: (id, how, part) => picture(guest(id), how, part),
   pins: p => store.set('pins', { list: (p?.list || []).filter(b => isWeb(b.url)).slice(0, 60).map(b => ({ url: b.url, title: String(b.title || '').slice(0, 200) })), hidden: (p?.hidden || []).filter(isWeb).slice(-500) }),
   'clear-cookies': () => session.fromPartition(MAIN).clearStorageData(), 'clear-cache': () => session.fromPartition(MAIN).clearCache(),
   'end-private': async p => { if (/^private-\d+$/.test(p)) { const s = session.fromPartition(p); await s.clearStorageData(); await s.clearCache(); } },

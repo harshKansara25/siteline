@@ -25,7 +25,7 @@ function popMenu(x, y, groups) {
   shape(n); tone(n, () => !!menuNow); call('menu-open', true).catch(() => {});
   s.onclick = closeMenu;
   // A right click elsewhere moves the menu there, as in Windows.
-  s.oncontextmenu = e => { e.preventDefault(); closeMenu(); const at = document.elementFromPoint(e.clientX, e.clientY); if (at?.tagName === 'WEBVIEW') { const r = at.getBoundingClientRect(); for (const type of ['mouseDown', 'mouseUp']) at.sendInputEvent({ type, button: 'right', clickCount: 1, x: Math.round(e.clientX - r.x), y: Math.round(e.clientY - r.y) }); } else at?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY })); };
+  s.oncontextmenu = e => { e.preventDefault(); closeMenu(); const at = document.elementFromPoint(e.clientX, e.clientY); if (at?.tagName === 'WEBVIEW') { const r = at.getBoundingClientRect(), m = r.width / at.offsetWidth; for (const type of ['mouseDown', 'mouseUp']) at.sendInputEvent({ type, button: 'right', clickCount: 1, x: Math.round((e.clientX - r.x) / m), y: Math.round((e.clientY - r.y) / m) }); } else at?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY })); };
 }
 function closeMenu() {
   if (!menuNow) return; const box = $('#ctxbox'), modal = box.matches(':modal'); menuNow = null; $('#ctx').hidden = $('#ctxscrim').hidden = true; box.close(); call('menu-open', false).catch(() => {});
@@ -68,7 +68,7 @@ async function pageMenu(d) {
   popMenu(d.x, d.y, g.filter(Boolean).map(x => x.filter(Boolean))); // measured from the window's corner, not the page's
 }
 function pictureMenu() {
-  const t = cur(); if (!t?.wv || t.fail) return; const take = how => async () => { if (how === 'all') toast('Taking the picture\u2026'); if (await tryCall('picture', t.wc, how)) toast(how === 'copy' ? 'Picture copied' : 'Picture saved'); };
+  const t = cur(); if (!t?.wv || t.fail) return; const take = how => async () => { if (how === 'all') { toast('Taking the picture\u2026'); if (t.mag > 1) { magnify(t, 1); drawBar(); await new Promise(r => setTimeout(r, 250)); } } if (await tryCall('picture', t.wc, how, inView(t))) toast(how === 'copy' ? 'Picture copied' : 'Picture saved'); };
   popMenu(innerWidth - 12, 60, [[item('reader', 'Whole page\u2026', take('all')), item('image', 'What you see\u2026', take('seen'))], [item('copy', 'Copy what you see', take('copy'))]]);
 }
 const isSource = u => /^view-source:/.test(u);
@@ -169,7 +169,7 @@ function drawDownloads() {
 function flyDownload(d) {
   const b = $('#dl')?.getBoundingClientRect(), t = d.from && S.tabs.find(t => t.wc === d.from.id && t.id === S.cur), w = t?.wv?.getBoundingClientRect();
   if (!b?.width || document.body.classList.contains('fs') || matchMedia('(prefers-reduced-motion:reduce)').matches) return toast('Downloading ' + d.name);
-  const to = { x: b.x + b.width / 2, y: b.y + b.height / 2 }, x = Math.min(innerWidth - 40, Math.max(40, w ? w.x + d.from.x : innerWidth / 2)), y = Math.min(innerHeight - 40, Math.max(110, w ? w.y + d.from.y : innerHeight * .6));
+  const to = { x: b.x + b.width / 2, y: b.y + b.height / 2 }, x = Math.min(innerWidth - 40, Math.max(40, w ? w.x + d.from.x * t.mag : innerWidth / 2)), y = Math.min(innerHeight - 40, Math.max(110, w ? w.y + d.from.y * t.mag : innerHeight * .6));
   const chip = el('div', { class: 'flychip' }, icon('down')), fly = el('div', { class: 'fly', style: `left:${x}px;top:${y}px` }, chip); document.body.append(fly);
   const ms = 620 + Math.min(260, Math.hypot(to.x - x, to.y - y) / 5), rest = { duration: ms, delay: 130, fill: 'both' }; // sideways and upwards run on different curves, so the path is an arc
   chip.animate([{ opacity: 0, scale: .3 }, { opacity: 1, scale: 1.12 }, { opacity: 1, scale: 1 }], { duration: 190, easing: 'ease-out' });

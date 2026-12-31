@@ -84,7 +84,7 @@ function mount(t) {
   on('did-stop-loading', () => { t.loading = false; nav(t); trueUrl(t); if (me()) { drawBar(); progress(); retone(); } });
   on('did-start-navigation', e => { if (e.isMainFrame && !e.isInPlace) { t.pend = e.url; } });
   const real = u => isSource(w.getURL()) ? 'view-source:' + u.replace(/^view-source:/, '') : u; // the event leaves that part out
-  on('did-navigate', e => { t.url = real(e.url); t.fail = null; t.title = isSource(t.url) ? 'Source of ' + hostOf(t.url) : ''; t.login = false; t.icon = null; nav(t); if (t.waking) t.waking = false; else visit(t); fitZoom(t); hideFill(); if (me()) paint(); saveTabs(); });
+  on('did-navigate', e => { t.url = real(e.url); t.fail = null; t.title = isSource(t.url) ? 'Source of ' + hostOf(t.url) : ''; t.login = false; t.icon = null; nav(t); magnify(t, 1); if (t.waking) t.waking = false; else visit(t); fitZoom(t); hideFill(); if (me()) paint(); saveTabs(); });
   on('did-navigate-in-page', e => { if (!e.isMainFrame) return; const same = t.url.split('#')[0] === e.url.split('#')[0]; t.url = real(e.url); nav(t); if (!same) visit(t); if (me()) drawBar(); saveTabs(); });
   on('page-title-updated', e => { if (isSource(t.url)) return; t.title = e.title; if (!t.priv) call('retitle', t.url, e.title).catch(() => {}); if (me()) strip(); drawBar(); saveTabs(); });
   on('page-favicon-updated', e => { t.icon = e.favicons[0]; const h = hostOf(t.url); if (!t.priv && h && /^https?:/.test(t.icon || '')) { S.icons[h] = t.icon; call('icon', h, t.icon).catch(() => {}); } drawBar(); });
@@ -92,7 +92,7 @@ function mount(t) {
   on('render-process-gone', () => { t.fail = { code: 0, name: 'CRASHED', url: t.url }; if (me()) paint(); });
   on('close', () => closeTab(t.id)); on('focus', () => comeOver(t));
   on('found-in-page', e => { $('#findn').textContent = e.result.matches ? `${e.result.activeMatchOrdinal} of ${e.result.matches}` : 'No matches'; });
-  on('enter-html-full-screen', () => { document.body.classList.add('fs'); t.pane.classList.add('full'); }); on('leave-html-full-screen', () => { document.body.classList.remove('fs'); t.pane.classList.remove('full'); });
+  on('enter-html-full-screen', () => { magnify(t, 1); document.body.classList.add('fs'); t.pane.classList.add('full'); }); on('leave-html-full-screen', () => { document.body.classList.remove('fs'); t.pane.classList.remove('full'); });
   on('ipc-message', e => {
     const d = e.args[0];
     if (e.channel === 'bg') { t.bg = d; if (me()) strip(); }
@@ -125,7 +125,7 @@ const nav = t => { try { t.back = t.wv.canGoBack(); t.fwd = t.wv.canGoForward();
 // Each site keeps its own zoom; the rest use the usual one from Settings. Private tabs forget theirs.
 const zoomOf = t => { const h = hostOf(t.url); return (t.priv && S.privZooms[h]) || S.zooms[h] || S.settings.zoom || 1; };
 function fitZoom(t) { const was = t.zoom; t.zoom = zoomOf(t); if (t.wv && t.ready) try { t.wv.setZoomFactor(t.zoom); } catch {} if (was !== t.zoom && t.id === S.cur) drawBar(); }
-const zoomed = t => Math.abs(t.zoom - (S.settings.zoom || 1)) > .01 && el('button', { class: 'zoomed', title: 'Back to the usual size (Ctrl+0)', text: Math.round(t.zoom * 100) + '%', onclick: () => CMD['zoom-reset']() });
+const zoomed = t => (Math.abs(t.zoom - (S.settings.zoom || 1)) > .01 || t.mag > 1) && el('button', { class: 'zoomed', title: 'Back to the usual size (Ctrl+0)', text: Math.round(t.zoom * (t.mag || 1) * 100) + '%', onclick: () => CMD['zoom-reset']() });
 let wheelT = 0, wheelD; const wheelZoom = d => { if (cur()?.wc !== d.id || (d.dir === wheelD && Date.now() - wheelT < 70)) return; wheelT = Date.now(); wheelD = d.dir; CMD['zoom-' + d.dir](); }; // one turn of the wheel can arrive as several
 function keepZoom(host, z, priv) { const all = priv ? S.privZooms : S.zooms; if (z && (priv || z !== (S.settings.zoom || 1))) all[host] = z; else { delete all[host]; z = null; } if (!priv) call('zoom', host, z).catch(() => {}); S.tabs.filter(t => hostOf(t.url) === host).forEach(fitZoom); }
 // Sleeping: the page is let go, and its history, scroll position and text wait in the main process until you come back.
@@ -289,7 +289,7 @@ async function tone(s = $('#sheet'), still = (n => () => S.sheet === n)(S.sheet)
   const t = cur(), web = $('#grid').hidden && t?.wv && !t.fail, set = lit => shade(s, lit);
   if (!web) return set(!dusk());
   const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(t.bg || ''); set(!m || !dim(m.slice(1, 4).map(Number)));
-  const a = s.getBoundingClientRect(), under = p => { const w = p.wv.getBoundingClientRect(), x = Math.max(a.x, w.x), y = Math.max(a.y, w.y); return { wc: p.wc, x: x - w.x, y: y - w.y, width: Math.min(a.right, w.right) - x, height: Math.min(a.bottom, w.bottom) - y }; };
+  const a = s.getBoundingClientRect(), under = p => { const w = p.pane.getBoundingClientRect(), o = p.wv.getBoundingClientRect(), x = Math.max(a.x, w.x), y = Math.max(a.y, w.y), m = p.mag; return { wc: p.wc, x: (x - o.x) / m, y: (y - o.y) / m, width: (Math.min(a.right, w.right) - x) / m, height: (Math.min(a.bottom, w.bottom) - y) / m }; };
   const r = [t, beside(t)].filter(Boolean).map(under).sort((p, q) => q.width - p.width)[0]; // in split view, the page that is under most of it
   if (r.width < 8 || r.height < 8) return; const c = await call('behind', r.wc, r).catch(() => null);
   if (c && still() && cur() === t) set(!dim(c));
@@ -440,7 +440,7 @@ async function offerFill(t, d) {
     if (d.kind === 'new') l.push({ ic: 'key', t: 'Use a strong password', s: 'Filled here and copied for 30 seconds', run: async () => { if (await tryCall('generate', t.wc)) toast('Strong password filled and copied'); } });
   }
   if (!l.length) return hideFill();
-  const n = $('#fill'), was = !n.hidden, w = t.wv.getBoundingClientRect(), z = t.zoom, width = Math.min(Math.max(d.w * z, 260), 420); if (!was) { fshown = Date.now(); fpick = -1; }
+  const n = $('#fill'), was = !n.hidden, w = t.wv.getBoundingClientRect(), z = t.zoom * t.mag, width = Math.min(Math.max(d.w * z, 260), 420); if (!was) { fshown = Date.now(); fpick = -1; }
   fopts = l; if (fpick >= l.length) fpick = -1;
   // A click in the first moment is ignored: a page could time the list to appear under a click meant for something else.
   const press = o => e => { e.preventDefault(); if (Date.now() - fshown < 350) return; fquiet = Date.now() + 1200; hideFill(); o.run(); };
@@ -505,7 +505,7 @@ const CMD = {
   quick: () => openQuick(),
   reader: async () => { const t = cur(); if (t?.wv && !t.fail && await tryCall('reader', t.wc)) t.wv.focus(); },
   'new-tab-here': () => openNew(!!cur()?.priv), 'new-tab': () => openNew(false), 'new-private': () => { closeAll(); newTab('', { priv: true }); edit(); }, 'close-tab': () => cur() && closeTabs(cur()), address: () => { closeAll(); edit(); }, reload, 'hard-reload': () => cur()?.wv?.reloadIgnoringCache(), find: openFind, bookmark: () => mark1(false), reading: () => mark1(true), bookmarks: () => openLibrary('bookmarks'), history: () => openLibrary('history'), downloads: () => openLibrary('downloads'), passwords: openPasswords,
-  print: () => cur()?.wv && tryCall('print', cur().wc), 'save-page': async () => { if (cur()?.wv && await tryCall('save-page', cur().wc)) toast('Page saved'); }, 'zoom-in': () => { setZoom(1); toast(Math.round(cur().zoom * 100) + '%'); }, 'zoom-out': () => { setZoom(-1); toast(Math.round(cur().zoom * 100) + '%'); }, 'zoom-reset': () => { if (cur()?.wv) { setZoom(0); toast(Math.round(cur().zoom * 100) + '%'); } }, home: goHome,
+  print: () => cur()?.wv && tryCall('print', cur().wc), 'save-page': async () => { if (cur()?.wv && await tryCall('save-page', cur().wc)) toast('Page saved'); }, 'zoom-in': () => { setZoom(1); toast(Math.round(cur().zoom * 100) + '%'); }, 'zoom-out': () => { setZoom(-1); toast(Math.round(cur().zoom * 100) + '%'); }, 'zoom-reset': () => { if (cur()?.wv) { magnify(cur(), 1); setZoom(0); drawBar(); toast(Math.round(cur().zoom * 100) + '%'); } }, home: goHome,
   'next-tab': () => cycle(1), 'prev-tab': () => cycle(-1), reopen: () => { const c = S.closed.pop(); if (c) newTab(c.url, { title: c.title }); }, tabs: () => $('#grid').hidden ? openGrid() : closeGrid(), back: () => step(cur(), -1), forward: () => step(cur(), 1), devtools: () => cur()?.wv?.openDevTools(), source: () => viewSource(), 'save-as': async () => { if (cur()?.wv && await tryCall('save-as', cur().wc)) toast('Page saved'); }
 };
 function closeAll() { $('#grid').hidden = true; if (S.sheet) closeSheet(); closeMenu(); closeQuick(); }
