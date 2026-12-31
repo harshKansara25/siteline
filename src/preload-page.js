@@ -16,6 +16,8 @@ addEventListener('load', look);
 setInterval(() => { if (!document.hidden) look(); }, 5000);
 for (const n of ['focusin', 'close']) addEventListener(n, e => { if (e.target.matches?.('dialog[data-reader]')) setTimeout(look); }, true); // Reader came or went
 addEventListener('pointerdown', () => host('tap'), true);
+// While a tab's preview is open: tell once when the mouse moves here. The interface doesn't hear it leave a tab when it jumps straight into the page.
+const here = () => host('in'); ipcRenderer.on('watch', () => addEventListener('pointermove', here, { once: true, capture: true }));
 
 const PW = 'input[type=password]';
 addEventListener('focusin', e => { if (e.target.matches?.('input')) host('login', !!(e.target.matches(PW) || userFor(null) === e.target)); });

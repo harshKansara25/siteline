@@ -89,7 +89,7 @@ const PAGES = {
     return [
       group('Memory and battery', [line('Put unused tabs to sleep', 'A sleeping tab uses almost no memory and wakes where you left it. Tabs that are playing sound, in a call, private or half filled in stay awake.', choose('Put unused tabs to sleep', s.sleep || 0, [[0, 'Never'], [15, 'After 15 minutes'], [30, 'After 30 minutes'], [60, 'After 1 hour'], [180, 'After 3 hours']], set('sleep'))),
         ...(s.sleep ? [...awake.map(h => line(h, 'Never sleeps', bin('Remove ' + h, () => set('awake')(awake.filter(x => x !== h))))), adder('Site that never sleeps', 'Keep a site awake, such as web.whatsapp.com', 'Add', v => { const u = webAddress(v); if (!u) return NOT_WEB; set('awake')([...new Set([...awake, hostOf(u)])]); })] : [])]),
-      group('Opening', [line('New tabs go', '', choose('New tabs go', s.tabPos || 'end', [['end', 'At the end'], ['beside', 'Next to this tab']], set('tabPos'))), tog('Go straight to links opened in a new tab', 'Off: they wait in the background when you middle-click or Ctrl+click.', s.follow, set('follow'))])
+      group('Opening', [line('New tabs go', '', choose('New tabs go', s.tabPos || 'end', [['end', 'At the end'], ['beside', 'Next to this tab']], set('tabPos'))), tog('Go straight to links opened in a new tab', 'Off: they wait in the background when you middle-click or Ctrl+click.', s.follow, set('follow')), tog('Show a preview of tabs', 'A small picture of the page when the mouse rests on its tab.', s.peek !== false, set('peek'))])
     ];
   },
   search(s, i, set) {
