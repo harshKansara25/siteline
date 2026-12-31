@@ -125,7 +125,7 @@ const KEYS = {
 // These reach Siteline only when the page has no use for them: Ctrl+S saves in a web app, Ctrl+H finds and replaces in a document, Ctrl+R fills to the right in a sheet.
 // A menu bar's shortcuts work that way, so there is one, never shown. Tabs, the address field and passwords stay above: a page must not be able to show something of its own in their place.
 const PAGE_FIRST = {
-  's': 'save-as', 'u': 'source', 'r': 'reload', 'f': 'find', 'd': 'bookmark', 'h': 'history', 'j': 'downloads', 'p': 'print', 'shift+b': 'bookmarks', 'shift+r': 'hard-reload', 'shift+e': 'tabs', 'shift+d': 'reading', 'f9': 'reader'
+  's': 'save-as', 'u': 'source', 'r': 'reload', 'f': 'find', 'd': 'bookmark', 'h': 'history', 'j': 'downloads', 'p': 'print', 'shift+b': 'bookmarks', 'shift+r': 'hard-reload', 'shift+e': 'tabs', 'shift+d': 'reading', 'k': 'quick', 'shift+a': 'quick', 'f9': 'reader'
 };
 const AFTER_PAGE = () => Menu.buildFromTemplate([{ label: 'Page', submenu: Object.entries(PAGE_FIRST).map(([k, cmd]) => ({ label: cmd, accelerator: (k === 'f9' ? '' : 'Ctrl+') + k, click: () => tell('cmd', cmd) })) }]);
 function keys(wc, own) { // own: Siteline's interface, where no page comes first

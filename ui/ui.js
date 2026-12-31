@@ -498,12 +498,13 @@ function goHome() {
   if (c.url || c.page) { const blank = S.tabs.find(t => !t.url && !t.page && t.priv === c.priv); if (blank) select(blank.id); else newTab('', { priv: c.priv }); } // a tab of its own, so the page you were on isn't lost
 }
 const CMD = {
+  quick: () => openQuick(),
   reader: async () => { const t = cur(); if (t?.wv && !t.fail && await tryCall('reader', t.wc)) t.wv.focus(); },
   'new-tab-here': () => openNew(!!cur()?.priv), 'new-tab': () => openNew(false), 'new-private': () => { closeAll(); newTab('', { priv: true }); edit(); }, 'close-tab': () => cur() && closeTabs(cur()), address: () => { closeAll(); edit(); }, reload, 'hard-reload': () => cur()?.wv?.reloadIgnoringCache(), find: openFind, bookmark: () => mark1(false), reading: () => mark1(true), bookmarks: () => openLibrary('bookmarks'), history: () => openLibrary('history'), downloads: () => openLibrary('downloads'), passwords: openPasswords,
   print: () => cur()?.wv && tryCall('print', cur().wc), 'save-page': async () => { if (cur()?.wv && await tryCall('save-page', cur().wc)) toast('Page saved'); }, 'zoom-in': () => { setZoom(1); toast(Math.round(cur().zoom * 100) + '%'); }, 'zoom-out': () => { setZoom(-1); toast(Math.round(cur().zoom * 100) + '%'); }, 'zoom-reset': () => { if (cur()?.wv) { setZoom(0); toast(Math.round(cur().zoom * 100) + '%'); } }, home: goHome,
   'next-tab': () => cycle(1), 'prev-tab': () => cycle(-1), reopen: () => { const c = S.closed.pop(); if (c) newTab(c.url, { title: c.title }); }, tabs: () => $('#grid').hidden ? openGrid() : closeGrid(), back: () => cur()?.wv?.goBack(), forward: () => cur()?.wv?.goForward(), devtools: () => cur()?.wv?.openDevTools(), source: () => viewSource(), 'save-as': async () => { if (cur()?.wv && await tryCall('save-as', cur().wc)) toast('Page saved'); }
 };
-function closeAll() { $('#grid').hidden = true; if (S.sheet) closeSheet(); closeMenu(); }
+function closeAll() { $('#grid').hidden = true; if (S.sheet) closeSheet(); closeMenu(); closeQuick(); }
 let refusedAt = 0;
 const MSG = {
   'frame-field': async ({ id, d }) => { const t = S.tabs.find(t => t.wc === id); if (!t) return; await offerFill(t, d); if (d && !$('#fill').hidden) floating = true; },
