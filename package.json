@@ -1,0 +1,65 @@
+{
+  "name": "siteline",
+  "productName": "Siteline",
+  "version": "0.2.0",
+  "description": "A Chromium browser for Windows with a liquid glass interface and an iPhone Safari bridge",
+  "author": "harshKansara25",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "src/main.js",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "node tools/dev.js",
+    "start": "electron .",
+    "test": "node test/unit.js && node test/e2e.js && node test/settings.js && node test/passwords.js",
+    "icon": "electron tools/icon.js",
+    "engine": "node tools/engine.js",
+    "dist": "electron-builder --win --publish never",
+    "ship": "npm version patch -m \"Siteline %s\"",
+    "preversion": "npm test",
+    "postversion": "git push --follow-tags",
+    "upload": "electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "@bitwarden/cli": "2026.11.2",
+    "electron-updater": "6.8.11",
+    "fflate": "0.8.4",
+    "qrcode": "1.5.4",
+    "tldts": "7.6.10"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "build": {
+    "appId": "io.github.harshkansara25.siteline",
+    "copyright": "harshKansara25",
+    "npmRebuild": false,
+    "files": [
+      "src/**",
+      "ui/**",
+      "!ui/icon.svg",
+      "!**/*.{map,md,markdown,ts,mts,cts,flow}"
+    ],
+    "electronLanguages": ["en-US", "en-GB"],
+    "win": {
+      "target": "nsis",
+      "icon": "ui/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Siteline-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "harshKansara25",
+      "repo": "siteline"
+    },
+    "extraFiles": ["licenses/**"]
+  }
+}

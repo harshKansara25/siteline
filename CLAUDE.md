@@ -1,0 +1,64 @@
+# Siteline
+
+A personal Chromium browser for Windows, built on Electron. Two ideas drive it: a liquid glass interface with one slim row at the top (the current tab *is* the address field), and a bridge to Safari on the iPhone. The name is "sightline" spelled with "site".
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Run from source. Saving in `ui/` reloads the window, saving in `src/` restarts the app. Ctrl+Alt+I inspects Siteline's own interface. |
+| `npm test` | Unit tests, then about 75 end-to-end checks in the real browser. Screenshots land in `shots/`: look at them after any visual change. To save time run the parts side by side: `node test/e2e.js`, `node test/settings.js 1`, `2` and `3`, `node test/passwords.js`. |
+| `npm run ship` | Test, raise the version, commit, tag, push. GitHub builds the installer and installed copies update themselves. For a bigger step: `npm version minor`. |
+| `npm run dist` | Build the installer here, into `dist/`, without publishing. |
+| `npm run engine -- --dry` | Show which Chromium, Bitwarden and updater versions are due. |
+| `npm run icon` | Rebuild the PNG and ICO after editing `ui/icon.svg`. |
+
+Three copies never share data: the installed app uses `%APPDATA%\Siteline`, source runs use `%APPDATA%\Siteline Dev` and show a small "dev" label, tests use a throwaway folder.
+
+## Where things are
+
+- `src/main.js` window, tabs' permissions and popups, downloads, and `api`: every call the interface can make
+- `src/profile.js` picks the data folder; copies data over from Kinara, the old name
+- `src/updates.js` self-updating; log in `%APPDATA%\Siteline\updates.log`
+- `src/vault.js` runs the official Bitwarden CLI; `matches()` and `forFill()` decide which site a login may go to
+- `src/hello.js` Windows Hello: seals Bitwarden's session key so that only a face, fingerprint or PIN check opens it
+- `src/icloud.js` mirrors iCloud bookmarks out of Edge or Chrome; watches iCloud Drive for Safari exports
+- `src/permissions.js` what a site may use, and how a site's answer and the defaults combine
+- `src/handoff.js` opens things in Chrome or Edge that only work there
+- `src/adblock.js` blocks ads with EasyList and EasyPrivacy, fetched at run time into the profile's `filters/`
+- `build/installer.nsh` registers Siteline as a browser with Windows
+- `src/safari.js` reads and writes Safari's export format
+- `src/store.js` SQLite storage
+- `src/preload-page.js` the only code that runs beside web pages; it reports which sign-in box was clicked, and the list of logins is drawn in `ui/ui.js`, out of the page's reach
+- `ui/settings.js` Settings, as a panel on the right (the default) or a full page: one function per section in `PAGES`, shared by both, so a new setting shows up in each. Values live in `S.settings`; what only the main process knows comes from `settings-info`
+- `flags.json` in the profile holds the two settings Chromium needs before it starts (graphics, third-party cookies)
+- `ui/ui.js` the rest of the interface, plain JavaScript; `shape()` near the end builds the glass lens
+- `.github/workflows/` `release.yml` builds on a version tag, `engine.yml` updates Chromium every week
+
+## Rules that protect the person using it
+
+This browser holds passwords and updates itself. Don't loosen any of these to make something work; say what the trade-off is and ask.
+
+- Web pages stay sandboxed with context isolation and no Node. `will-attach-webview` in `main.js` enforces it.
+- A login is only filled when the page's registrable domain matches and the page is https (or this machine). The page never triggers a fill by itself, and the list under a sign-in box opens only on a real click or Tab. A box inside a frame counts only when the frame and every page around it belong to the login's site (`forFill()` with all their addresses). apple.com and icloud.com are treated as one site, as Bitwarden does; don't add other pairs unless one company runs both.
+- The master password goes to the CLI through its environment: never a command-line argument, a file or a log. Bitwarden's session key may be on disk only while the person has turned on Windows Hello unlocking, and only sealed by `hello.js`.
+- Build interface elements with `el()` and `text:`. Never put a page's title, URL or any other outside text into `innerHTML`.
+- The installed app must not have a way to change its update address, and downloads must keep their SHA-512 check.
+- Think twice before adding a package. New versions wait at least 3 days (`.npmrc`), Bitwarden's 14 (`tools/engine.js`), because a hijacked `@bitwarden/cli` was on npm for about 90 minutes in April 2026.
+- Never run `npm audit fix --force`. The warnings are inside `@bitwarden/cli`'s own pinned packages, mostly for its server mode, which Siteline doesn't use. The fix is Bitwarden's next release.
+- This repository is public, and so is every old version of every file. No tokens and no personal data: nothing that shows who uses it, where they are, or what they do, read or like. Test data is made up from neutral things and `.example` addresses.
+
+## Style
+
+- Interface text is short, plain and in sentence case. Errors say what happened and what to do next.
+- Glass is for things that float over a page. The top row never covers the page. Safari on the iPhone is the reference for how it looks. `tone()` in `ui.js` makes a panel light or dark by what is behind it; the page menu has no title and no boxes, only groups with a line between them.
+- Fix the cause when a test fails; don't relax the test.
+
+## Not done yet
+
+- First built on Linux. Still to confirm on Windows: window buttons next to the top row, the real iCloud Drive and Edge folders, a real Bitwarden sign-in, a real iPhone export, and installing over a running copy.
+- No phishing blocklist. Settings says so.
+- Google account sign-in: `prepare()` in `main.js` adds Siteline's name to the user agent for accounts.google.com only. Without it Google answers "This browser or app may not be secure"; its rules ask a browser to give its own name there. Don't add the name for every site: WhatsApp Web turns it away. Google also says it doesn't allow browsers built on frameworks like CEF, so it could still refuse Electron one day. Don't pose as another browser to get past that; `refusedByGoogle()` offers Chrome instead. A complete sign-in with a real account worked on 31 December 2026.
+- The ad blocker works on requests and styles only, so ads that need script to remove (YouTube's) can get through.
+- No Chrome extensions and no DRM video. Logins in a page's shadow DOM (Reddit), or in a frame from a different site than the page, aren't filled.
+- The installer isn't code-signed, so Windows warns on the first install. Updates don't trigger the warning.

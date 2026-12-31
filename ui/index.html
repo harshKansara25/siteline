@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; frame-src http: https:; font-src 'self'">
+<title>Siteline</title><link rel="stylesheet" href="ui.css"></head>
+<body>
+<svg id="lenses" width="0" height="0" aria-hidden="true"><defs></defs></svg>
+<main id="stage"><section id="start"></section><section id="settings" hidden></section><section id="fail" hidden></section></main>
+<section id="grid" hidden></section>
+<header id="bar">
+  <div class="cap" id="capL"></div>
+  <div id="tabs" role="tablist" aria-label="Tabs"></div>
+  <div class="cap" id="capR"></div>
+  <div id="winspace"></div>
+  <div id="progress"><i></i></div>
+</header>
+<aside id="side" class="glass" hidden></aside>
+<div id="suggest" class="glass" hidden></div>
+<div id="fill" class="glass" role="listbox" aria-label="Your logins for this site" hidden></div>
+<div id="find" class="glass" hidden><input id="findq" placeholder="Find on page" spellcheck="false" aria-label="Find on page"><span id="findn"></span></div>
+<div id="banner" class="glass" hidden></div>
+<div id="scrim" hidden></div>
+<section id="sheet" class="glass" role="dialog" hidden></section>
+<div id="toast" class="glass" role="status" aria-live="polite"></div>
+<script src="settings.js"></script>
+<script src="ui.js"></script>
+</body></html>

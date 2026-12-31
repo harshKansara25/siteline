@@ -1,0 +1,14 @@
+Siteline's installer includes these separate programs.
+
+Bitwarden CLI, by Bitwarden Inc.
+  Licence: GNU General Public License v3.0 (GPL-3.0.txt in this folder)
+  Source:  https://github.com/bitwarden/clients  (tag cli-v followed by the version in package.json)
+  Siteline runs it unmodified, as its own process, to read and save passwords.
+  Siteline is not made or endorsed by Bitwarden.
+
+EasyList and EasyPrivacy, by The EasyList authors (https://easylist.to/)
+  Licence: GPL-3.0 or CC BY-SA 3.0
+  Not included. Siteline downloads these filter lists itself to block ads and trackers.
+
+Electron and Chromium
+  Licences: LICENSE.electron.txt and LICENSES.chromium.html, next to Siteline.exe
