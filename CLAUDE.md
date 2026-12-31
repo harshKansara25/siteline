@@ -7,7 +7,7 @@ A personal Chromium browser for Windows, built on Electron. Two ideas drive it: 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Run from source. Saving in `ui/` reloads the window, saving in `src/` restarts the app. Ctrl+Alt+I inspects Siteline's own interface. |
-| `npm test` | Unit tests, then about 125 end-to-end checks in the real browser. Screenshots land in `shots/`: look at them after any visual change. To save time run the parts side by side: `node test/e2e.js 1` and `2`, `node test/settings.js 1`, `2` and `3`, `node test/menus.js 1`, `2` and `3`, `node test/extras.js`, `node test/passwords.js`. Only part 2 of the menu tests touches the real clipboard, and it puts back what was there. |
+| `npm test` | Unit tests, then about 130 end-to-end checks in the real browser. Screenshots land in `shots/`: look at them after any visual change. To save time run the parts side by side: `node test/e2e.js 1` and `2`, `node test/settings.js 1`, `2` and `3`, `node test/menus.js 1`, `2` and `3`, `node test/extras.js`, `node test/passwords.js`. Only part 2 of the menu tests touches the real clipboard, and it puts back what was there; it fails while Windows is locked, because no program can open the clipboard then. |
 | `npm run ship` | Test, raise the version, commit, tag, push. GitHub builds the installer and installed copies update themselves. For a bigger step: `npm version minor`. |
 | `npm run dist` | Build the installer here, into `dist/`, without publishing. |
 | `gh workflow run release.yml` | Practice run: GitHub tests and builds, and publishes nothing. |
@@ -31,11 +31,15 @@ Three copies never share data: the installed app uses `%APPDATA%\Siteline`, sour
 - `src/safari.js` reads and writes Safari's export format
 - `src/store.js` SQLite storage
 - `src/reader.js` Reader: finds a page's article and draws it inside that page, in a script world of its own
+- `src/picture.js` a picture of a whole page, joined from what is in view while it scrolls through
 - `src/preload-page.js` the only code that runs beside every web page; it reports which sign-in box was clicked, and the list of logins is drawn in `ui/ui.js`, out of the page's reach
 - `ui/settings.js` Settings, as a panel on the right (the default) or a full page: one function per section in `PAGES`, shared by both, so a new setting shows up in each. Values live in `S.settings`; what only the main process knows comes from `settings-info`
 - `flags.json` in the profile holds the two settings Chromium needs before it starts (graphics, third-party cookies)
 - `ui/glass.js` the glass: `shape()` bends the page along a panel's rim, `FROST` is how milky each strength is
 - `ui/menus.js` right-click menus, page source, start page tiles, pinned tabs, the speaker on tabs with sound, the downloads button with its panel and animation. It loads before `ui.js`, so nothing in it may use `ui.js` while loading
+- `ui/split.js` split view: two tabs that know each other. `cur()` is the active page, `beside(cur())` the other one on show
+- `ui/quick.js` quick search (Ctrl+K): tabs, commands, bookmarks and history. A new command goes into `commands()`
+- `ui/peek.js` the card under a tab when the mouse rests on it
 - `ui/ui.js` the rest of the interface, plain JavaScript
 - `.github/workflows/` `release.yml` builds on a version tag, `engine.yml` updates Chromium every week
 
@@ -62,6 +66,7 @@ This browser holds passwords and updates itself. Don't loosen any of these to ma
 - A new shortcut goes into `PAGE_FIRST` if sites use the key too: it works through a menu bar that is never shown, so the page gets the key first. Only tabs, the address field, zoom and passwords are in `KEYS`, where Siteline comes first.
 - Closing a tab, a window or Siteline by hand asks first when the page would lose unsaved words (`mayClose()`, `closeTabs()`). Code that closes tabs for the person goes through `closeTabs()`.
 - Whatever the page menu asks a page first is given 300 ms, so a page that hangs can't hold the menu up.
+- When the mouse jumps between a page and the interface, neither hears it enter or leave. Something that must close then asks the page with `watch` (see `peek.js`).
 - Fix the cause when a test fails; don't relax the test.
 
 ## Not done yet

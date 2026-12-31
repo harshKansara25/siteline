@@ -1,5 +1,5 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
-// What a page and its tab can do: shortcuts, unsaved words, sound, pinning, zoom, picture in picture, Reader.
+// What a page and its tab can do: shortcuts, unsaved words, sound, pinning, zoom, picture in picture, Reader, split view, quick search, pictures, previews.
 const { data, SLOW, srv, t, start, tools, passed } = require('./harness');
 (async () => {
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const O = `http://localhost:${srv.address().port}`;
