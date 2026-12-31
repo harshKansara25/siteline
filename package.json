@@ -1,7 +1,7 @@
 {
   "name": "siteline",
   "productName": "Siteline",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "A Chromium browser for Windows with a liquid glass interface and an iPhone Safari bridge",
   "author": "harshKansara25",
   "private": true,
