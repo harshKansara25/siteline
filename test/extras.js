@@ -21,6 +21,11 @@ const { data, SLOW, srv, t, start, tools, passed } = require('./harness');
     await ui.evaluate(() => newTab('')); await draft(); await shut(); await ui.waitForTimeout(400); assert.deepEqual(await asked(), ['Close \u201cDraft\u201d?']); assert.equal(await count(), n + 1); assert.equal(await page('document.getElementById("a").value'), 'tide');
     await answer(CLOSE); await shut(); await ui.waitForFunction(n => S.tabs.length === n, n); assert.equal((await asked()).length, 1);
     await answer(KEEP); await ui.evaluate(() => newTab('')); await go(O + '/draft', 'Draft'); await press('a'); await shut(); await ui.waitForFunction(n => S.tabs.length === n, n); assert.deepEqual(await asked(), [], 'typed, but the page has nothing to lose'); });
+  await t('a tab with sound shows a speaker, which silences it', async () => {
+    await go(O + '/hum', 'Hum'); assert.equal(await ui.locator('.snd').count(), 0); await page('hum(true)'); await ui.waitForSelector('.tabcap.on .snd[title="Mute tab"]'); await shot('70-sound');
+    const id = await ui.evaluate(() => S.cur), muted = () => ui.evaluate(id => S.tabs.find(t => t.id === id).wv.isAudioMuted(), id); await ui.click('.tabcap.on .snd'); await ui.waitForSelector('.tabcap.on .snd[title="Unmute tab"]'); assert.equal(await muted(), true);
+    await ui.evaluate(() => newTab('')); await ui.waitForSelector('.tabcap:not(.on) .snd.off'); await shot('71-sound-behind'); await ui.click('.tabcap:not(.on) .snd.off'); assert.equal(await muted(), false); assert.notEqual(await ui.evaluate(() => S.cur), id, 'pressing it doesn\u2019t switch tabs');
+    await ui.evaluate(id => { closeTab(S.cur); select(id); }, id); await page('hum(false)'); await ui.waitForSelector('.snd', { state: 'detached' }); await ui.click('.tabcap.on', { button: 'right' }); await ui.click('#ctx .row:has-text("Mute tab")'); assert.equal(await muted(), true); await ui.waitForSelector('.tabcap.on .snd.off'); await ui.click('.tabcap.on .snd'); assert.equal(await muted(), false); });
   // more
   await t('no interface errors', async () => assert.deepEqual(errs, []));
   await t('closing Siteline asks about unsaved words too', async () => {

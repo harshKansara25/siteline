@@ -257,6 +257,7 @@ app.on('web-contents-created', (_e, wc) => {
   const id = wc.id; wc.born = { size: prefs.fontSize || 16, font: prefs.font || '' };
   wc.on('did-navigate', () => { framed.delete(id); typed.delete(id); busy.delete(id); wc.textKey = null; dressText(wc); });
   wc.on('destroyed', () => { framed.delete(id); typed.delete(id); busy.delete(id); });
+  wc.on('audio-state-changed', e => tell('sound', { id, on: e.audible }));
   for (const ev of ['did-navigate', 'did-navigate-in-page']) wc.on(ev, () => refused(wc, wc.getURL(), wc.navigationHistory.getAllEntries().map(e => e.url)));
   if (waking) { const n = waking; waking = null; setImmediate(() => wc.navigationHistory.restore(n).catch(() => n.entries[n.index] && wc.loadURL(n.entries[n.index].url).catch(() => {}))); }
   wc.on('context-menu', (_e, p) => context(wc, p));
