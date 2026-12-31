@@ -33,6 +33,10 @@ const { data, SLOW, srv, t, start, tools, passed } = require('./harness');
     await ui.evaluate(() => { newTab('', { after: S.tabs[0].id }); }); assert.doesNotMatch(await ui.innerText('#bar'), /undefined|null|false/); await ui.click('.tabcap.on', { button: 'right' }); await ui.click('#ctx .row:has-text("Close other tabs")'); assert.deepEqual(await strip(), ['*Plain', 'Start page']);
     await ui.evaluate(() => { S.settings.startup = 'new'; return saveSet(); }); await ui.waitForTimeout(600); await app.close(); await open(); assert.deepEqual(await strip(), ['*Plain', 'Start page'], 'even when Siteline starts fresh');
     await ui.click('.tabcap.pinned'); await ui.waitForFunction(() => cur().title === 'Plain' && cur().wc); await ui.click('.tabcap.on [title="Unpin tab"]'); assert.deepEqual(await strip(), ['Plain', 'Start page']); await ui.evaluate(() => { S.settings.startup = 'last'; return saveSet(); }); });
+  await t('Ctrl with the wheel zooms, and the address field shows it until you press it', async () => {
+    await go(O + '/two', 'Page two'); await go(O + '/plain', 'Plain'); assert.equal(await ui.locator('.zoomed').count(), 0); const turn = up => ui.evaluate(up => { cur().wv.sendInputEvent({ type: 'mouseWheel', x: 300, y: 300, deltaX: 0, deltaY: up ? 120 : -120, wheelTicksY: up ? 1 : -1, modifiers: ['control'], canScroll: true }); }, up);
+    await turn(true); await ui.waitForSelector('.zoomed'); await ui.waitForTimeout(200); const z = await ui.evaluate(() => cur().zoom); assert(z > 1 && z <= 1.15, 'one step: ' + z); assert.equal(await ui.innerText('.zoomed'), Math.round(z * 100) + '%'); assert(Math.abs(await ui.evaluate(() => cur().wv.getZoomFactor()) - z) < .01); await shot('73-zoom');
+    await turn(false); await ui.waitForSelector('.zoomed', { state: 'detached' }); await turn(true); await ui.waitForSelector('.zoomed'); await ui.click('.zoomed'); await ui.waitForSelector('.zoomed', { state: 'detached' }); assert.equal(await ui.evaluate(() => cur().zoom), 1); });
   // more
   await t('no interface errors', async () => assert.deepEqual(errs, []));
   await t('closing Siteline asks about unsaved words too', async () => {
