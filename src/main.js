@@ -12,6 +12,7 @@ const { Adblock } = require('./adblock');
 const { QUIET, LABEL, kinds, settle, split } = require('./permissions');
 const { browser, openThere, refusedByGoogle } = require('./handoff');
 const READER = require('./reader');
+const { whole } = require('./picture');
 
 const DEV = !app.isPackaged && process.argv.includes('--dev'); // npm run dev
 if (app.isPackaged) app.setAppUserModelId('io.github.harshkansara25.siteline'); // same as appId in package.json
@@ -125,7 +126,7 @@ const KEYS = {
 // These reach Siteline only when the page has no use for them: Ctrl+S saves in a web app, Ctrl+H finds and replaces in a document, Ctrl+R fills to the right in a sheet.
 // A menu bar's shortcuts work that way, so there is one, never shown. Tabs, the address field and passwords stay above: a page must not be able to show something of its own in their place.
 const PAGE_FIRST = {
-  's': 'save-as', 'u': 'source', 'r': 'reload', 'f': 'find', 'd': 'bookmark', 'h': 'history', 'j': 'downloads', 'p': 'print', 'shift+b': 'bookmarks', 'shift+r': 'hard-reload', 'shift+e': 'tabs', 'shift+d': 'reading', 'k': 'quick', 'shift+a': 'quick', 'f9': 'reader'
+  's': 'save-as', 'u': 'source', 'r': 'reload', 'f': 'find', 'd': 'bookmark', 'h': 'history', 'j': 'downloads', 'p': 'print', 'shift+b': 'bookmarks', 'shift+r': 'hard-reload', 'shift+e': 'tabs', 'shift+d': 'reading', 'k': 'quick', 'shift+a': 'quick', 'shift+s': 'picture', 'f9': 'reader'
 };
 const AFTER_PAGE = () => Menu.buildFromTemplate([{ label: 'Page', submenu: Object.entries(PAGE_FIRST).map(([k, cmd]) => ({ label: cmd, accelerator: (k === 'f9' ? '' : 'Ctrl+') + k, click: () => tell('cmd', cmd) })) }]);
 function keys(wc, own) { // own: Siteline's interface, where no page comes first
@@ -171,6 +172,14 @@ async function savePage(wc, pdf) {
   const { canceled, filePath: file } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(wc) || win, { title: 'Save as', defaultPath: path.join(folder(), name + (pdf ? '.pdf' : '.html')), filters: pdf ? kinds.reverse() : kinds }); if (canceled) return false;
   try { if (/\.pdf$/i.test(file)) fs.writeFileSync(file, await wc.printToPDF({ printBackground: true })); else await wc.savePage(file, /\.mhtml$/i.test(file) ? 'MHTML' : 'HTMLComplete'); }
   catch { throw new Error('Couldn\u2019t save it there. Try another name or folder.'); }
+  return true;
+}
+// how: all of the page, what is in view, or that on the clipboard. The picture is taken first, so it shows the page as it was when you asked.
+async function picture(wc, how) {
+  const img = await (how === 'all' ? whole(wc, onWhite) : wc.capturePage().then(onWhite)).catch(() => null); if (!img || img.isEmpty()) throw new Error('The picture didn\u2019t work. Try again when the page has finished loading.');
+  if (how === 'copy') { clipboard.writeImage(img); return true; }
+  const name = (wc.getTitle() || 'page').replace(/[<>:"/\\|?*]/g, '_').slice(0, 120), { canceled, filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(wc) || win, { title: 'Save picture', defaultPath: path.join(folder(), name + '.png'), filters: [{ name: 'Picture', extensions: ['png'] }] }); if (canceled) return false;
+  try { fs.writeFileSync(filePath, img.toPNG()); } catch { throw new Error('Couldn\u2019t save it there. Try another name or folder.'); }
   return true;
 }
 // A plain window without tabs. Its title always starts with the real site, like the sign-in popups.
@@ -415,7 +424,7 @@ const api = {
   'menu-open': on => { menuOpen = !!on; },
   'page-act': (n, what, arg) => { if (!spot || spot.n !== n || spot.wc.isDestroyed()) throw new Error('That page has changed. Right-click it again.'); return void ON_PAGE[what]?.(spot.wc, spot.p, arg); },
   'open-window': (id, u) => openWindow(guest(id), u),
-  'save-as': id => savePage(guest(id)), 'save-page': id => savePage(guest(id), true),
+  'save-as': id => savePage(guest(id)), 'save-page': id => savePage(guest(id), true), picture: (id, how) => picture(guest(id), how),
   pins: p => store.set('pins', { list: (p?.list || []).filter(b => isWeb(b.url)).slice(0, 60).map(b => ({ url: b.url, title: String(b.title || '').slice(0, 200) })), hidden: (p?.hidden || []).filter(isWeb).slice(-500) }),
   'clear-cookies': () => session.fromPartition(MAIN).clearStorageData(), 'clear-cache': () => session.fromPartition(MAIN).clearCache(),
   'end-private': async p => { if (/^private-\d+$/.test(p)) { const s = session.fromPartition(p); await s.clearStorageData(); await s.clearCache(); } },

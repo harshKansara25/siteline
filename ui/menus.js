@@ -60,12 +60,16 @@ async function pageMenu(d) {
   if (!g.length) {
     const ad = S.settings.ads !== false ? await call('ads', t.wc).catch(() => null) : null, src = isSource(d.url);
     g.push([item('back', 'Back', () => t.wv.goBack(), { key: 'Alt+Left', off: !d.back }), item('fwd', 'Forward', () => t.wv.goForward(), { key: 'Alt+Right', off: !d.fwd }), item('reload', 'Reload', reload, { key: 'Ctrl+R' })],
-      [item('down', 'Save as\u2026', async () => { if (await call('save-as', t.wc)) toast('Page saved'); }, { key: 'Ctrl+S' }), item('print', 'Print\u2026', () => call('print', t.wc), { key: 'Ctrl+P' })],
+      [item('down', 'Save as\u2026', async () => { if (await call('save-as', t.wc)) toast('Page saved'); }, { key: 'Ctrl+S' }), item('print', 'Print\u2026', () => call('print', t.wc), { key: 'Ctrl+P' }), item('image', 'Picture of the page', pictureMenu, { key: 'Ctrl+Shift+S' })],
       !src && [onWeb(d.url) && item('lang', `Translate to ${LANG()}`, open(`https://translate.google.com/translate?sl=auto&tl=${encodeURIComponent(S.lang || 'en')}&u=${encodeURIComponent(d.url)}`)), item('qr', 'Create QR code', openQr), !t.priv && item('mark', 'Add bookmark', () => mark1(false), { key: 'Ctrl+D' }), !t.priv && item('pin', 'Add to start page', () => pinPage(t)), ad?.site && item('guard', ad.off ? 'Block ads here' : 'Allow ads here', async () => { await call('ads-site', t.wc, ad.off); toast(ad.off ? `Blocking ads on ${ad.site}` : `Ads allowed on ${ad.site}`); reload(); }, { key: !ad.off && ad.blocked ? `${ad.blocked} blocked` : '' })],
       [!src && item('code', 'View page source', () => viewSource(t), { key: 'Ctrl+U' })]);
   }
   if (!d.own) g.push([item('wrench', 'Inspect', on('inspect'), { key: 'F12' })]);
   popMenu(d.x, d.y, g.filter(Boolean).map(x => x.filter(Boolean))); // measured from the window's corner, not the page's
+}
+function pictureMenu() {
+  const t = cur(); if (!t?.wv || t.fail) return; const take = how => async () => { if (how === 'all') toast('Taking the picture\u2026'); if (await tryCall('picture', t.wc, how)) toast(how === 'copy' ? 'Picture copied' : 'Picture saved'); };
+  popMenu(innerWidth - 12, 60, [[item('reader', 'Whole page\u2026', take('all')), item('image', 'What you see\u2026', take('seen'))], [item('copy', 'Copy what you see', take('copy'))]]);
 }
 const isSource = u => /^view-source:/.test(u);
 function viewSource(t = cur()) { if (t?.wv && !t.fail && /^https?:/.test(t.url)) newTab('view-source:' + t.url, { priv: t.priv, after: t.id, title: 'Source of ' + hostOf(t.url) }); }

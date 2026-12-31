@@ -80,7 +80,7 @@ const { data, home, SLOW, srv, t, start, tools, passed } = require('./harness'),
   if (part === '2') { // these need the real clipboard
     await keepClipboard(); await go(O + '/things', 'Things');
     await t('links: new tab, new window, copy, save', async () => {
-      await right(...LINK); const n = await names(); assert.deepEqual(n.slice(0, 6), ['Open link in new tab', 'Open link in new window', 'Open link in private tab', 'Save link as\u2026', 'Copy link address', 'Add to Reading List']); assert(!n.includes('Reload')); await shot('91-menu-link');
+      await right(...LINK); const n = await names(); assert.deepEqual(n.slice(0, 6), ['Open link in new tab', 'Open link in split view', 'Open link in new window', 'Open link in private tab', 'Save link as\u2026', 'Copy link address']); assert(!n.includes('Reload')); await shot('91-menu-link');
       await choose('Copy link address'); await ui.waitForTimeout(150); assert.equal(await clip(), O + '/two');
       const had = (await tabs()).length; await right(...LINK); await choose('Open link in new tab'); await ui.waitForFunction(n => S.tabs.length === n + 1, had); assert.equal(await ui.evaluate(() => cur().title), 'Things');
       const f = path.join(data, 'saved-link.html'); await saveTo(f); await right(...LINK); await choose('Save link as\u2026'); assert(await made(f)); assert.match(fs.readFileSync(f, 'utf8'), /Page two/); });
