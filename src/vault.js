@@ -38,7 +38,7 @@ class Vault {
       let out = '', err = '';
       p.stdout.on('data', d => out += d); p.stderr.on('data', d => { err += d; if (interactive) this.onPrompt?.(String(d), p); });
       p.on('error', rej);
-      p.on('close', c => c === 0 ? res(out.trim()) : rej(new Error(clean(err || out))));
+      p.on('close', c => c === 0 ? res(out.trim()) : rej(new Error(clean(err || out, args[0]))));
       if (interactive) this.child = p; else p.stdin.end(input || '');
     });
   }
@@ -141,14 +141,20 @@ class Vault {
     await this.load();
   }
 }
-const clean = s => {
-  const l = String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split('\n').map(x => x.trim()).filter(x => x && !/^(\?|Unable to fetch ServerConfig|Could not find)/.test(x));
-  const m = l.join(' ').slice(0, 220);
-  if (/ENOTFOUND|ECONNREFUSED|EAI_AGAIN|fetch failed|ETIMEDOUT/i.test(m)) return "Can't reach Bitwarden. Check your internet connection.";
-  return m || 'Bitwarden did not respond.';
-};
+// Bitwarden's client mixes its log lines and crash dumps with the one sentence meant for people. Returns only that sentence.
+// command: which one failed. Only for "unlock" does failed decryption mean a wrong password.
+const NOISE = /^(ERROR|WARN|INFO|DEBUG|TRACE)\b|^(Node\.js v|Cryptography error|Unable to fetch ServerConfig|Could not find)|Error:|::|[{}]/;
+const OFFLINE = /ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|fetch failed|ETIMEDOUT/i;
+function clean(text, command) {
+  const lines = String(text).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split(/[\r\n]+/).map(x => x.trim()).filter(Boolean);
+  if (command === 'unlock' && lines.some(l => /^(Cryptography error|Invalid master password)/.test(l))) return "That master password isn't right. Try again.";
+  const said = lines.filter(l => /^[A-Z]/.test(l) && !NOISE.test(l)).pop();
+  if (OFFLINE.test(said || lines.join(' '))) return "Can't reach Bitwarden. Check your internet connection.";
+  if (!said) return lines.length ? 'Bitwarden ran into a problem. Try again.' : 'Bitwarden did not respond.';
+  return said.length > 200 ? said.slice(0, 200).replace(/\s+\S*$/, '') + '\u2026' : said;
+}
 function generate() {
   const set = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   for (;;) { const g = Array.from({ length: 3 }, () => Array.from({ length: 6 }, () => set[crypto.randomInt(set.length)]).join('')).join('-'); if (/[a-z]/.test(g) && /[A-Z]/.test(g) && /\d/.test(g)) return g; }
 }
-module.exports = { Vault, matches, siteOf, oneSite, generate };
+module.exports = { Vault, matches, siteOf, oneSite, generate, clean };

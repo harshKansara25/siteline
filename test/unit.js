@@ -80,4 +80,22 @@ for (const f of ['kinara.db', 'Cache', 'lockfile']) assert(!fs.existsSync(path.j
 assert(fs.existsSync(path.join(from, 'kinara.db')));
 fs.writeFileSync(path.join(to, 'siteline.db'), 'newer'); assert.equal(adopt(from, to), null); assert.equal(fs.readFileSync(path.join(to, 'siteline.db'), 'utf8'), 'newer');
 assert.equal(adopt(path.join(dir, 'nothing'), path.join(dir, 'x')), null);
+// Bitwarden's client: only its message for people is shown, never its log. These are its real answers.
+{
+  const { clean } = require('../src/vault'), bad = 'Cryptography error, The decryption operation failed', log = `ERROR bitwarden_crypto::keys::master_key: error=The decryption operation failed\n\nERROR bitwarden_core::client::internal: error=${bad}\n\n`;
+  const offline = "Unable to fetch ServerConfig from https://api.bitwarden.com FetchError: request to https://api.bitwarden.com/config failed, reason: connect ECONNREFUSED 127.0.0.1:9\n    at ClientRequest.<anonymous> (index.js:1501:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:91:21) {\n  type: 'system',\n  errno: 'ECONNREFUSED',\n  code: 'ECONNREFUSED'\n}\n";
+  const crash = "node:internal/process/promises:394\r\n    triggerUncaughtException(err, true /* fromPromise */);\r\n    ^\r\n\r\nError: Refresh Access token error\r\n    at Generator.next (<anonymous>)\r\n\r\nNode.js v24.24.0\r\n";
+  const wrong = "That master password isn't right. Try again.", net = "Can't reach Bitwarden. Check your internet connection.", other = 'Bitwarden ran into a problem. Try again.';
+  assert.equal(clean(log + bad, 'unlock'), wrong); assert.equal(clean(offline + log + bad, 'unlock'), wrong); assert.equal(clean('Invalid master password.', 'unlock'), wrong);
+  assert.equal(clean(log + bad, 'sync'), other); // unreadable data is not a wrong password
+  assert.equal(clean(offline, 'sync'), net); assert.equal(clean(offline + crash, 'unlock'), net); assert.equal(clean(crash, 'sync'), other); assert.equal(clean('', 'sync'), 'Bitwarden did not respond.');
+  assert.equal(clean(offline + 'Vault is locked.', 'list'), 'Vault is locked.');
+  assert.equal(clean('? New device verification required. Enter OTP sent to login email: \x1b[36m1\x1b[39m\nInvalid New Device OTP. Try again.\x1b[?25h', 'login'), 'Invalid New Device OTP. Try again.');
+  const long = clean('Word '.repeat(90), 'login'); assert(long.length <= 201 && /Word\u2026$/.test(long)); // never cut in the middle of a word
+}
+// A browser that can't start is reported, not thrown.
+later.push(() => new Promise((res, rej) => {
+  const { openThere } = require('../src/handoff'), file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'siteline-broken-')), 'chrome.exe'); fs.writeFileSync(file, 'not a program');
+  setTimeout(rej, 5000, new Error('nothing reported')).unref(); openThere({ file, data: '' }, 'https://example.com', res);
+}));
 Promise.all(later.map(f => f())).then(() => console.log('unit: all passed'), e => { console.error(e); process.exit(1); });

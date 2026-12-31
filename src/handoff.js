@@ -12,7 +12,7 @@ function browser() {
 // Opens an address in the profile used last. The address must already be checked to be http(s).
 function openThere(b, url, failed) {
   let p; try { p = JSON.parse(fs.readFileSync(path.join(b.data, 'Local State'), 'utf8')).profile.last_used; } catch {}
-  spawn(b.file, [...(/^(Default|Profile \d+)$/.test(p) ? ['--profile-directory=' + p] : []), url], { detached: true, stdio: 'ignore' }).on('error', failed).unref();
+  try { spawn(b.file, [...(/^(Default|Profile \d+)$/.test(p) ? ['--profile-directory=' + p] : []), url], { detached: true, stdio: 'ignore' }).on('error', failed).unref(); } catch { failed(); } // a damaged program throws at once
 }
 
 // Google refuses sign-in from browsers it doesn't know. Returns the page to open elsewhere, or null if this isn't that refusal.

@@ -26,6 +26,7 @@ const { data, hello, srv, t, start, tools, passed } = require('./harness');
   await t('locking by itself waits for the person, and cancelling leaves the master password', async () => {
     answer('cancel'); await lock(); await ui.waitForSelector('#sheet .btn:has-text("Unlock with Windows Hello")'); await ui.waitForTimeout(500); assert(await ui.isHidden('#sheet .err')); // no prompt nobody asked for
     await ui.click('#sheet .btn:has-text("Unlock with Windows Hello")'); await ui.waitForSelector('#sheet .err:not([hidden])'); assert.match(await ui.innerText('#sheet .err'), /cancelled/); assert.equal(await ui.evaluate(() => S.vault.state), 'locked'); assert(fs.existsSync(sealed)); await shot('81-hello-unlock');
+    await ui.fill('#sheet [type=password]', 'mistyped'); await ui.click('#sheet form .acts .btn'); await ui.waitForFunction(() => /password isn.t right/.test(document.querySelector('#sheet .err').textContent)); assert.equal(await ui.innerText('#sheet .err'), "That master password isn't right. Try again."); assert.equal(await ui.evaluate(() => S.vault.state), 'locked'); await shot('82-wrong-password');
     answer('ok'); await ui.fill('#sheet [type=password]', 'master'); await ui.click('#sheet form .acts .btn'); await state('open'); await ui.waitForFunction(() => S.vault.hello.on); await ui.waitForTimeout(300);
     await lock(); await ui.evaluate(() => call('vault-hello')); await state('open'); }); // the new session was sealed again
   await t('a key that no longer opens anything is thrown away, and the master password still works', async () => {
