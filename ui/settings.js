@@ -9,7 +9,7 @@ const KINDS = { geolocation: 'Location', camera: 'Camera', microphone: 'Micropho
 const FONTS = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Nirmala UI', 'Segoe UI', 'Tahoma', 'Trebuchet MS', 'Verdana'];
 const SHORTCUTS = [
   ['Tabs', [['New tab', 'Ctrl T'], ['New private tab', 'Ctrl Shift N'], ['Close tab', 'Ctrl W'], ['Reopen closed tab', 'Ctrl Shift T'], ['Next tab', 'Ctrl Tab'], ['Previous tab', 'Ctrl Shift Tab'], ['Go to tab 1 to 8, or the last', 'Ctrl 1 \u2026 9'], ['All tabs', 'Ctrl Shift E']]],
-  ['Pages', [['Address and search', 'Ctrl L'], ['Reload', 'Ctrl R'], ['Reload without saved files', 'Ctrl Shift R'], ['Back', 'Alt \u2190'], ['Forward', 'Alt \u2192'], ['Home page', 'Alt Home'], ['Find on page', 'Ctrl F'], ['Zoom in, out, reset', 'Ctrl + \u2212 0'], ['Print', 'Ctrl P'], ['Full screen', 'F11']]],
+  ['Pages', [['Address and search', 'Ctrl L'], ['Reload', 'Ctrl R'], ['Reload without saved files', 'Ctrl Shift R'], ['Back', 'Alt \u2190'], ['Forward', 'Alt \u2192'], ['Home page', 'Alt Home'], ['Find on page', 'Ctrl F'], ['Zoom in, out, reset', 'Ctrl + \u2212 0'], ['Print', 'Ctrl P'], ['Save page', 'Ctrl S', 'If the page doesn\u2019t use this key itself.'], ['View page source', 'Ctrl U', 'If the page doesn\u2019t use this key itself.'], ['Full screen', 'F11']]],
   ['Library', [['Sidebar', 'Ctrl Shift B'], ['Add bookmark', 'Ctrl D'], ['Add to Reading List', 'Ctrl Shift D'], ['History', 'Ctrl H'], ['Downloads', 'Ctrl J'], ['Passwords', 'Ctrl Shift L']]]
 ];
 let setSec = 'general', setQ = '', setArmed = null; // in the panel, no section means the list of sections
@@ -140,7 +140,7 @@ const PAGES = {
   },
   system: (s, i, set) => [group('', [tog('Use graphics acceleration', 'Keep this on. Turn it off only if you see flickering or black windows.', s.gpu !== false, set('gpu'))]),
     group('Reset', [line('Put all settings back', 'Bookmarks, history, passwords, sign-ins and site permissions stay.', risky('Reset', 'Reset settings', async () => { S.settings = await call('settings-reset'); await applyLook(); S.tabs.forEach(fitZoom); await refreshSettings(); drawBar(); }))])],
-  keys: () => SHORTCUTS.map(([t, l]) => group(t, l.map(([n, k]) => line(n, '', el('span', { class: 'kbd' }, k.split(' ').map(x => el('kbd', { text: x }))))))),
+  keys: () => SHORTCUTS.map(([t, l]) => group(t, l.map(([n, k, sub]) => line(n, sub || '', el('span', { class: 'kbd' }, k.split(' ').map(x => el('kbd', { text: x }))))))),
   about() {
     const u = S.updates, busy = u.state === 'checking' || u.state === 'downloading';
     const said = { source: 'Running from source, so it doesn\u2019t update itself.', checking: 'Checking for updates\u2026', current: `Up to date \u00b7 checked ${ago(u.at)}`, downloading: `Downloading ${u.next}\u2026 ${u.percent || 0}%`, ready: `${u.next} is ready. It installs when you close Siteline.`, error: u.error }[u.state];

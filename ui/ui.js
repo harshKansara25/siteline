@@ -13,16 +13,20 @@ const P = {
   book: 'M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.500V5C17 4.5 14 5 12 6.500zM12 6.500v13', more: 'M5 12h.01M12 12h.01M19 12h.01', key: 'M14.5 9.500a4.5 4.5 0 1 0-4.2 4.500L12 15.500h2v2h2v2h3.500v-3l-5.3-5.300c.2-.5.3-1.1.3-1.700zM8.5 8.500h.01', plus: 'M12 5v14M5 12h14',
   tabs: 'M5 5h14v14H5z', glass: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.500L20 20', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 1.5', down: 'M12 4v11M7.5 11L12 15.5 16.5 11M5 19.500h14', phone: 'M8 3h8a1.5 1.5 0 0 1 1.5 1.500v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.500v-15A1.5 1.5 0 0 1 8 3zM11 18h2', star: 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.800L7 19l1.1-5.500L4 9.7 9.6 9z', glasses: 'M3 13l2-6M21 13l-2-6M6.5 11a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM17.5 11a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM10 14c1-1 3-1 4 0', folder: 'M3.5 7V6A1.5 1.5 0 0 1 5 4.500h4l2 2.500h8A1.5 1.5 0 0 1 20.5 8.500v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.500z', print: 'M7 9V4h10v5M7 17H4.500V9h15v8H17M7 14h10v6H7z', gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.600l2.1 2.100M16.3 16.300l2.1 2.100M18.4 5.600l-2.1 2.100M7.7 16.300l-2.1 2.1', copy: 'M9 9h10v11H9zM15 9V4H5v11h4', side: 'M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM9.5 5v14', home: 'M4 11l8-6.500 8 6.500M6 10v9h12v-9', up: 'M12 20V9M7.5 13L12 8.5 16.5 13M5 4.500h14', eye: 'M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'
 };
+Object.assign(P, MORE);
 const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'i'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', P[n]); if (n === 'more') p.setAttribute('stroke-width', '3.2'); s.append(p); if (n === 'guard') { const h = p.cloneNode(); h.setAttribute('d', 'M12 3v18c-4.100-1.900-7-5.400-7-9.800V5.800z'); h.setAttribute('fill', 'currentColor'); s.append(h); } return s; };
 const ib = (ic, label, fn, x = {}) => el('button', { class: 'ib' + (x.hot ? ' hot' : '') + (x.sel ? ' sel' : ''), title: label, 'aria-label': label, onclick: fn, disabled: x.off }, icon(ic), x.n != null && el('span', { class: 'n', text: x.n }));
 const call = async (ch, ...a) => { const r = await kin.call(ch, ...a); if (r.err) throw new Error(r.err); return r.ok; };
 const tryCall = async (ch, ...a) => { try { return await call(ch, ...a); } catch (e) { toast(e.message); } };
-let toastT; const toast = t => { const n = $('#toast'); n.textContent = t; n.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => n.classList.remove('on'), 3200); };
-const hostOf = u => { try { return new URL(u).host.replace(/^www\./, ''); } catch { return ''; } };
+// A page in full screen lies over everything except the browser's own top layer, so messages go in there while it lasts.
+const front = n => { if (document.fullscreenElement && !n.popover) { n.popover = 'manual'; n.showPopover(); } else if (!document.fullscreenElement && n.popover) n.popover = null; };
+document.addEventListener('fullscreenchange', () => { closeMenu(); front($('#toast')); });
+let toastT; const toast = t => { const n = $('#toast'), was = n.classList.contains('on'); n.textContent = t; n.classList.add('on'); front(n); if (!was && cur()) tone(n, () => n.classList.contains('on')).catch(() => {}); clearTimeout(toastT); toastT = setTimeout(() => n.classList.remove('on'), 3200); };
+const hostOf = u => { try { return new URL(u.replace(/^view-source:/, '')).host.replace(/^www\./, ''); } catch { return ''; } };
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const ago = t => { if (!t) return 'never'; const m = (Date.now() - t) / 6e4; return m < 1 ? 'just now' : m < 60 ? `${Math.floor(m)} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
 
-const S = { tabs: [], cur: null, lib: { local: [], icloud: [], phone: [] }, icons: {}, frequent: [], vault: { state: 'unknown' }, settings: {}, downloads: [], closed: [], priv: 0, sheet: null, sync: {}, updates: {}, zooms: {}, privZooms: {}, info: null };
+const S = { pins: { list: [], hidden: [] }, dlNew: false, lang: 'en', tabs: [], cur: null, lib: { local: [], icloud: [], phone: [] }, icons: {}, frequent: [], vault: { state: 'unknown' }, settings: {}, downloads: [], closed: [], priv: 0, sheet: null, sync: {}, updates: {}, zooms: {}, privZooms: {}, info: null };
 let uid = 0, privN = Date.now() % 1e9;
 const cur = () => S.tabs.find(t => t.id === S.cur);
 const ENGINES = { google: ['Google', 'https://www.google.com/search?q='], duck: ['DuckDuckGo', 'https://duckduckgo.com/?q='], bing: ['Bing', 'https://www.bing.com/search?q='] };
@@ -34,7 +38,7 @@ const searchUrl = q => { const u = engine()[1]; return u.includes('%s') ? put(u,
 // "yt bread recipe" searches YouTube for "bread recipe"
 function shortcut(text) { const m = /^(\S+)\s+(.*\S)/.exec(text.trim()), x = m && sites().find(x => x.key === m[1].toLowerCase()); return x ? { name: x.name, q: m[2], url: put(x.url, m[2]) } : null; }
 function toUrl(s) {
-  s = s.trim(); if (/^https?:\/\//i.test(s)) return s;
+  s = s.trim(); if (/^(view-source:)?https?:\/\//i.test(s)) return s;
   const sc = shortcut(s); if (sc) return sc.url;
   if (/\s/.test(s) || /^(javascript|data|file|about|chrome):/i.test(s)) return searchUrl(s);
   const h = s.split(/[/?#]/)[0].toLowerCase(), name = h.replace(/:\d+$/, '');
@@ -56,14 +60,14 @@ const phoneMarks = () => S.lib.icloud.length ? S.lib.icloud : S.lib.phone.filter
 const readingList = () => [...flat(S.lib.local).filter(b => b.reading), ...flat(S.lib.phone.filter(n => n.reading))];
 function favourites() {
   const folder = phoneMarks().find(n => n.type === 'folder' && /^(favou?rites|bookmarks bar|favourites bar)$/i.test(n.title)) || phoneMarks()[0];
-  const seen = new Set();
-  return [...flat(S.lib.local).filter(b => !b.reading), ...(folder ? flat([folder]) : [])].filter(b => !seen.has(b.url) && seen.add(b.url)).slice(0, 16);
+  const seen = new Set([...S.pins.hidden, ...S.pins.list.map(b => b.url)]); // the ones you put there come first; tiles you took off stay off
+  return [...S.pins.list, ...[...flat(S.lib.local).filter(b => !b.reading), ...(folder ? flat([folder]) : [])].filter(b => !seen.has(b.url) && seen.add(b.url)).slice(0, 16)];
 }
 
 /* ---------- tabs ---------- */
-function newTab(url, { priv = false, background = false, title = '', lazy = false, after, page } = {}) {
+function newTab(url, { priv = false, background = false, title = '', lazy = false, after, page, nap } = {}) {
   if (priv && !S.tabs.some(t => t.priv)) privN++;
-  const t = { id: ++uid, url: url || '', title: title || '', priv, part: priv ? 'private-' + privN : 'persist:main', zoom: 1, page, seen: Date.now() };
+  const t = { id: ++uid, url: url || '', title: title || '', priv, part: priv ? 'private-' + privN : 'persist:main', zoom: 1, page, nap, from: after, seen: Date.now() };
   const i = after ? S.tabs.findIndex(x => x.id === after) : -1;
   i >= 0 ? S.tabs.splice(i + 1, 0, t) : S.tabs.push(t);
   if (url && !lazy) mount(t);
@@ -77,11 +81,12 @@ function mount(t) {
   const me = () => t.id === S.cur, on = (e, f) => w.addEventListener(e, f);
   on('dom-ready', () => { t.wc = w.getWebContentsId(); t.ready = true; fitZoom(t); });
   on('did-start-loading', () => { t.loading = true; if (me()) { drawBar(); progress(); } });
-  on('did-stop-loading', () => { t.loading = false; nav(t); if (me()) { drawBar(); progress(); } });
+  on('did-stop-loading', () => { t.loading = false; nav(t); trueUrl(t); if (me()) { drawBar(); progress(); retone(); } });
   on('did-start-navigation', e => { if (e.isMainFrame && !e.isInPlace) { t.pend = e.url; } });
-  on('did-navigate', e => { t.url = e.url; t.fail = null; t.title = ''; t.login = false; t.icon = null; nav(t); if (t.waking) t.waking = false; else visit(t); fitZoom(t); hideFill(); if (me()) paint(); saveTabs(); });
-  on('did-navigate-in-page', e => { if (!e.isMainFrame) return; const same = t.url.split('#')[0] === e.url.split('#')[0]; t.url = e.url; nav(t); if (!same) visit(t); if (me()) drawBar(); saveTabs(); });
-  on('page-title-updated', e => { t.title = e.title; if (!t.priv) call('retitle', t.url, e.title).catch(() => {}); if (me()) strip(); drawBar(); saveTabs(); });
+  const real = u => isSource(w.getURL()) ? 'view-source:' + u.replace(/^view-source:/, '') : u; // the event leaves that part out
+  on('did-navigate', e => { t.url = real(e.url); t.fail = null; t.title = isSource(t.url) ? 'Source of ' + hostOf(t.url) : ''; t.login = false; t.icon = null; nav(t); if (t.waking) t.waking = false; else visit(t); fitZoom(t); hideFill(); if (me()) paint(); saveTabs(); });
+  on('did-navigate-in-page', e => { if (!e.isMainFrame) return; const same = t.url.split('#')[0] === e.url.split('#')[0]; t.url = real(e.url); nav(t); if (!same) visit(t); if (me()) drawBar(); saveTabs(); });
+  on('page-title-updated', e => { if (isSource(t.url)) return; t.title = e.title; if (!t.priv) call('retitle', t.url, e.title).catch(() => {}); if (me()) strip(); drawBar(); saveTabs(); });
   on('page-favicon-updated', e => { t.icon = e.favicons[0]; const h = hostOf(t.url); if (!t.priv && h && /^https?:/.test(t.icon || '')) { S.icons[h] = t.icon; call('icon', h, t.icon).catch(() => {}); } drawBar(); });
   on('did-fail-load', e => { if (!e.isMainFrame || e.errorCode === -3) return; t.loading = false; t.fail = { code: e.errorCode, name: e.errorDescription, url: e.validatedURL || t.pend || t.url }; t.url = t.fail.url; if (me()) paint(); });
   on('render-process-gone', () => { t.fail = { code: 0, name: 'CRASHED', url: t.url }; if (me()) paint(); });
@@ -98,6 +103,20 @@ function mount(t) {
   });
   $('#stage').append(w);
 }
+// The address always belongs to the page that is really open. The one you asked for may never be reached: you chose to stay, pressed stop, or it was a file or an empty answer.
+const ofGuest = (t, f) => { try { return t.wv[f](); } catch { return ''; } };
+function trueUrl(t) {
+  if (!t.wv || t.loading || t.fail || t.waking) return; const u = ofGuest(t, 'getURL'); if (u === t.url) return;
+  if (u) { t.url = u; if (t.id === S.cur) drawBar(); return saveTabs(); }
+  clearTimeout(t.empty); t.empty = setTimeout(() => { // no page has ever opened in this tab
+    if (!S.tabs.includes(t) || !t.wv || t.loading || t.fail || ofGuest(t, 'getURL')) return; const on = t.id === S.cur;
+    if (!t.file) { t.fail = { code: -3, name: 'ERR_ABORTED', url: t.url }; if (on) paint(); return; }
+    t.url = ''; // it was a file, which is among the downloads now, so the empty tab goes
+    if (t.typed) { t.wv.remove(); Object.assign(t, { wv: null, wc: null, ready: false, file: false, typed: false, title: '' }); if (on) paint(); return saveTabs(); }
+    if (on && S.tabs.some(x => x.id === t.from)) select(t.from); closeTab(t.id);
+  }, 300);
+}
+const isFile = id => { const t = id && S.tabs.find(t => t.wv && ofGuest(t, 'getWebContentsId') === id); if (!t) return; t.file = true; if (t.fail?.code === -3) t.fail = null; trueUrl(t); };
 const nav = t => { try { t.back = t.wv.canGoBack(); t.fwd = t.wv.canGoForward(); } catch {} };
 // Each site keeps its own zoom; the rest use the usual one from Settings. Private tabs forget theirs.
 const zoomOf = t => { const h = hostOf(t.url); return (t.priv && S.privZooms[h]) || S.zooms[h] || S.settings.zoom || 1; };
@@ -115,9 +134,9 @@ async function sleepTabs(now = Date.now()) {
   drawBar();
 }
 setInterval(sleepTabs, 60000);
-const visit = t => { if (!t.priv) call('visit', t.url, t.title).catch(() => {}); };
+const visit = t => { if (!t.priv && !isSource(t.url)) call('visit', t.url, t.title).catch(() => {}); };
 async function snap(t) { if (t?.wv && t.ready && !t.fail && t.id === S.cur) { try { t.thumb = await call('snap', t.wc) || t.thumb; } catch {} } }
-function select(id) { const old = cur(); if (old && old.id !== id && $('#grid').hidden) snap(old); if (old) old.seen = Date.now(); hideFill(); S.cur = id; const t = cur(); if (t && !t.wv && t.url) mount(t); endEdit(); closeFind(); paint(); saveTabs(); }
+function select(id) { const old = cur(); if (old && old.id !== id && $('#grid').hidden) snap(old); if (old) old.seen = Date.now(); hideFill(); S.cur = id; const t = cur(); if (t && !t.wv && t.url) mount(t); endEdit(); closeFind(); paint(); saveTabs(); setTimeout(retone, 150); }
 function closeTab(id) {
   const i = S.tabs.findIndex(t => t.id === id); if (i < 0) return;
   const [t] = S.tabs.splice(i, 1); t.wv?.remove(); if (t.nap) call('nap-drop', t.nap).catch(() => {});
@@ -130,7 +149,7 @@ let st; const saveTabs = () => { clearTimeout(st); st = setTimeout(() => call('t
 function go(input) {
   const t = cur(), url = toUrl(input); if (!t) return newTab(url);
   t.fail = null; t.url = url; t.page = null;
-  if (!t.wv) mount(t); else t.wv.loadURL(url).catch(() => {});
+  if (!t.wv) { t.typed = true; mount(t); } else t.wv.loadURL(url).catch(() => {});
   endEdit(); paint();
 }
 function cycle(d) { const l = S.tabs.filter(t => t.priv === cur().priv), i = l.indexOf(cur()); if (l.length > 1) select(l[(i + d + l.length) % l.length].id); }
@@ -141,7 +160,7 @@ function flags() { const b = document.body.classList; b.toggle('priv', $('#grid'
 function strip() {
   const t = cur(), web = t?.wv && !t.fail, m = web && /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(t.bg || ''), r = document.documentElement.style;
   const base = m && $('#grid').hidden && look().tint ? m.slice(1, 4).map(Number) : null, dark = base ? dim(base) : t?.priv || matchMedia('(prefers-color-scheme:dark)').matches;
-  r.setProperty('--bar', base ? `rgb(${base})` : t?.priv ? '#121a1f' : dark ? '#0e1a20' : '#eef3f3'); r.setProperty('--barink', dark ? '#f1f6f7' : '#12252d'); r.setProperty('--barwell', dark ? '#ffffff2b' : '#ffffff');
+  r.setProperty('--bar', base ? `rgb(${base})` : t?.priv ? '#121a1f' : dark ? '#0e1a20' : '#eef3f3'); r.setProperty('--barink', dark ? '#f1f6f7' : '#12252d'); r.setProperty('--barwell', dark ? '#ffffff2b' : '#ffffff'); r.setProperty('--barrim', dark ? .45 : .8); S.barDark = !!dark; toneSide();
   document.title = t?.title ? t.title + ' \u2013 Siteline' : 'Siteline';
   call('chrome', { symbol: dark ? '#f1f6f7' : '#22333a' }).catch(() => {});
 }
@@ -157,15 +176,15 @@ let wheel = 0; $('#tabs').addEventListener('wheel', e => { e.currentTarget.scrol
 function drawBar() {
   const t = cur(); if (!t) return; const web = !!t.wv, box = $('#tabs');
   $('#capL').replaceChildren(ib('side', 'Sidebar (Ctrl+Shift+B)', toggleSide, { sel: !$('#side').hidden }), ib('back', 'Back (Alt+Left)', () => { t.fail = null; t.wv?.goBack(); paint(); }, { off: !t.back }), ib('fwd', 'Forward (Alt+Right)', () => t.wv?.goForward(), { off: !t.fwd }), ...(S.settings.homeBtn ? [ib('home', 'Home (Alt+Home)', CMD.home)] : []));
-  const list = S.tabs.filter(x => x.priv === t.priv), n = list.length, busy = S.downloads.some(d => d.state === 'progressing');
-  $('#capR').replaceChildren(...[busy && ib('down', 'Downloads', () => openLibrary('downloads'), { hot: true }), ib('key', 'Passwords (Ctrl+Shift+L)', openPasswords, { hot: t.login && !t.priv }), ib('plus', 'New tab (Ctrl+T)', CMD['new-tab-here']), ib('tabs', 'All tabs (Ctrl+Shift+E)', () => CMD.tabs(), { n: n > 99 ? ':)' : n }), ib('more', 'Page menu', openMenu)].filter(Boolean));
+  const list = S.tabs.filter(x => x.priv === t.priv), n = list.length;
+  $('#capR').replaceChildren(...[downloadButton(), ib('key', 'Passwords (Ctrl+Shift+L)', openPasswords, { hot: t.login && !t.priv }), ib('plus', 'New tab (Ctrl+T)', CMD['new-tab-here']), ib('tabs', 'All tabs (Ctrl+Shift+E)', () => CMD.tabs(), { n: n > 99 ? ':)' : n }), ib('more', 'Page menu', openMenu)].filter(Boolean));
   if (document.body.classList.contains('edit')) return;
-  const secure = /^https:/.test(t.url), local = /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(t.url);
+  const src = isSource(t.url), secure = src || /^https:/.test(t.url), local = /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(t.url);
   const keep = new Map([...box.children].map(c => [+c.dataset.id, c]));
   const nodes = list.map(x => {
-    const c = keep.get(x.id) || el('div', { class: 'tabcap', role: 'tab', draggable: true, onmousedown: e => { if (e.button === 1) { e.preventDefault(); closeTab(x.id); } else if (e.button === 0 && x.id !== S.cur && !e.target.closest('.cx')) select(x.id); }, ondragstart: e => { dragId = x.id; e.dataTransfer.effectAllowed = 'move'; c.classList.add('drag'); }, ondragend: () => c.classList.remove('drag'), ondragover: e => { e.preventDefault(); if (!dragId || dragId === x.id) return; const a = S.tabs.findIndex(q => q.id === dragId), b = S.tabs.indexOf(x); if (a < 0) return; const r = c.getBoundingClientRect(), right = e.clientX > r.x + r.width / 2; if ((a < b) !== right) return; S.tabs.splice(b, 0, S.tabs.splice(a, 1)[0]); drawBar(); saveTabs(); } });
+    const c = keep.get(x.id) || el('div', { class: 'tabcap', role: 'tab', draggable: true, oncontextmenu: e => tabMenu(e, x), onmousedown: e => { if (e.button === 1) { e.preventDefault(); closeTab(x.id); } else if (e.button === 0 && x.id !== S.cur && !e.target.closest('.cx')) select(x.id); }, ondragstart: e => { dragId = x.id; e.dataTransfer.effectAllowed = 'move'; c.classList.add('drag'); }, ondragend: () => c.classList.remove('drag'), ondragover: e => { e.preventDefault(); if (!dragId || dragId === x.id) return; const a = S.tabs.findIndex(q => q.id === dragId), b = S.tabs.indexOf(x); if (a < 0) return; const r = c.getBoundingClientRect(), right = e.clientX > r.x + r.width / 2; if ((a < b) !== right) return; S.tabs.splice(b, 0, S.tabs.splice(a, 1)[0]); drawBar(); saveTabs(); } });
     c.dataset.id = x.id; const on = x === t; c.classList.toggle('on', on); c.classList.toggle('nap', !!x.nap); c.setAttribute('aria-selected', on); c.title = on ? '' : (x.title || x.url || 'Start page') + (x.nap ? ' (sleeping)' : '');
-    if (on) c.replaceChildren(ib('stop', 'Close tab (Ctrl+W)', () => closeTab(t.id)), el('button', { class: 'face' + (web ? '' : ' ph'), title: web ? t.url : 'Search or enter website (Ctrl+L)', onclick: edit }, web && secure && icon('lock'), web && !secure && !local && el('span', { class: 'bad', text: 'Not secure' }), !web && icon(t.page ? 'gear' : 'glass'), el('span', { text: web ? hostOf(t.url) : t.page ? 'Settings' : 'Search or enter website', style: 'flex:0 1 auto' })), ...(web ? [t.loading ? ib('reload', 'Stop loading', () => t.wv.stop(), { hot: true }) : ib('reload', 'Reload (Ctrl+R)', reload)] : []));
+    if (on) c.replaceChildren(ib('stop', 'Close tab (Ctrl+W)', () => closeTab(t.id)), el('button', { class: 'face' + (web ? '' : ' ph'), title: web ? t.url : 'Search or enter website (Ctrl+L)', onclick: edit }, web && secure && icon(src ? 'code' : 'lock'), web && !secure && !local && el('span', { class: 'bad', text: 'Not secure' }), !web && icon(t.page ? 'gear' : 'glass'), el('span', { text: web ? (src ? 'Source of ' : '') + hostOf(t.url) : t.page ? 'Settings' : 'Search or enter website', style: 'flex:0 1 auto' })), ...(web ? [t.loading ? ib('reload', 'Stop loading', () => t.wv.stop(), { hot: true }) : ib('reload', 'Reload (Ctrl+R)', reload)] : []));
     else c.replaceChildren(x.url ? tile(x.url, x.title, true) : icon(x.page ? 'gear' : 'star'), el('span', { text: x.title || hostOf(x.url) || 'Start page' }), el('button', { class: 'cx', title: 'Close tab', 'aria-label': 'Close tab', onclick: () => closeTab(x.id) }, icon('stop')));
     return c;
   });
@@ -174,12 +193,12 @@ function drawBar() {
 }
 let dragId = null;
 const reload = () => { const t = cur(); if (!t?.wv) return; if (t.fail) { const u = t.fail.url; t.fail = null; t.wv.loadURL(u).catch(() => {}); paint(); } else t.wv.reload(); };
-const FAIL = { '-105': ['Site not found', 'Check the spelling of the address.'], '-106': ['You\u2019re offline', 'Check your Wi-Fi or network cable.'], '-102': ['Site refused to connect', 'It may be down, or not running on that port.'], '-118': ['Site took too long', 'It may be busy or down. Try again shortly.'], '-7': ['Site took too long', 'It may be busy or down. Try again shortly.'], 0: ['This page crashed', 'Reload to open it again.'] };
+const FAIL = { '-105': ['Site not found', 'Check the spelling of the address.'], '-106': ['You\u2019re offline', 'Check your Wi-Fi or network cable.'], '-102': ['Site refused to connect', 'It may be down, or not running on that port.'], '-118': ['Site took too long', 'It may be busy or down. Try again shortly.'], '-7': ['Site took too long', 'It may be busy or down. Try again shortly.'], 0: ['This page crashed', 'Reload to open it again.'], '-3': ['This page didn\u2019t open', 'It was stopped, or the site sent nothing back.'] };
 function drawFail(t) {
   const c = t.fail.code, cert = c <= -200 && c > -300, [h, p] = cert ? ['This connection isn\u2019t private', `${hostOf(t.fail.url)} has a security certificate that doesn\u2019t check out. Someone could be intercepting it, so Siteline stopped.`] : FAIL[c] || ['Page didn\u2019t open', 'Something went wrong while loading it.'];
-  $('#fail').replaceChildren(el('h1', { text: h }), el('p', { text: `${p} (${t.fail.name})` }), el('div', {}, el('button', { class: 'btn', text: 'Try again', onclick: reload }), !cert && /^https:/.test(t.fail.url) && el('button', { class: 'btn q', text: 'Try without https', onclick: () => go(t.fail.url.replace(/^https/i, 'http')) })));
+  $('#fail').replaceChildren(el('h1', { text: h }), el('p', { text: `${p} (${t.fail.name})` }), el('div', {}, el('button', { class: 'btn', text: 'Try again', onclick: reload }), !cert && t.fail.code !== -3 && /^https:/.test(t.fail.url) && el('button', { class: 'btn q', text: 'Try without https', onclick: () => go(t.fail.url.replace(/^https/i, 'http')) })));
 }
-const favBtn = b => el('button', { class: 'fav', title: b.url, onclick: () => go(b.url), onauxclick: e => { if (e.button === 1) newTab(b.url, { background: true, priv: cur().priv }); } }, tile(b.url, b.title), el('span', { text: b.title || hostOf(b.url) }));
+const favBtn = (b, fav) => el('div', { class: 'favbox', oncontextmenu: e => tileMenu(e, b, fav) }, el('button', { class: 'fav', title: b.url, onclick: () => go(b.url), onauxclick: e => { if (e.button === 1) newTab(b.url, { background: true, priv: cur().priv }); } }, tile(b.url, b.title), el('span', { text: b.title || hostOf(b.url) })), fav && el('button', { class: 'favx', title: 'Remove from start page', 'aria-label': `Remove ${b.title || hostOf(b.url)} from start page`, onclick: () => unpin(b) }, icon('stop')));
 function drawStart() {
   if (cur().page) return;
   const w = el('div', { class: 'wrap' }), t = cur();
@@ -187,13 +206,13 @@ function drawStart() {
   else {
     const f = favourites(), r = readingList();
     const show = look().show;
-    if (f.length && show.fav) w.append(el('h2', { text: 'Favourites' }), el('div', { class: 'favs' }, f.map(favBtn)));
-    const has = new Set(f.map(b => hostOf(b.url))), freq = S.frequent.filter(b => !has.has(hostOf(b.url)));
-    if (freq.length && show.freq) w.append(el('h2', { text: 'Frequently visited' }), el('div', { class: 'favs' }, freq.map(favBtn)));
+    if (show.fav) w.append(el('h2', { text: 'Favourites' }), el('div', { class: 'favs' }, f.map(b => favBtn(b, true)), el('div', { class: 'favbox' }, el('button', { class: 'fav add', title: 'Add a website to your start page', onclick: () => openPin() }, el('span', { class: 'tile' }, icon('plus')), el('span', { text: 'Add' })))));
+    const has = new Set(f.map(b => hostOf(b.url))), freq = S.frequent.filter(b => !has.has(hostOf(b.url)) && !S.pins.hidden.includes(b.url));
+    if (freq.length && show.freq) w.append(el('h2', { text: 'Frequently visited' }), el('div', { class: 'favs' }, freq.map(b => favBtn(b))));
     if (r.length && show.read) w.append(el('h2', { text: 'Reading List' }), el('div', { class: 'card' }, r.slice(0, 5).map(b => linkRow(b))));
-    if (!f.length && !S.frequent.length) w.append(el('p', { class: 'empty', style: 'padding-top:60px' }, el('b', { text: 'Start with an address' }), 'Sites you visit and bookmark will show up here.'));
+    if (!f.length && !freq.length) w.append(el('p', { class: 'empty', style: 'padding-top:34px' }, el('b', { text: 'Start with an address' }), 'Sites you visit and bookmark will show up here.' + (show.fav ? ' Press Add to put one here yourself.' : '')));
   }
-  $('#start').replaceChildren(...[w, !t.priv && el('button', { class: 'custom', onclick: openLook }, icon('brush'), 'Customise')].filter(Boolean));
+  $('#start').replaceChildren(...[w, !t.priv && el('button', { class: 'custom glass', onclick: openLook }, icon('brush'), 'Customise')].filter(Boolean)); reglass();
 }
 function linkRow(b, x) { return el('div', { class: 'row act', onclick: () => { closeSheet(); go(b.url); }, onauxclick: e => { if (e.button === 1) newTab(b.url, { background: true }); } }, tile(b.url, b.title, true), el('button', { class: 't', style: 'text-align:left' }, el('b', { text: b.title || hostOf(b.url) }), el('small', { text: b.sub || hostOf(b.url) })), x && el('button', { class: 'ib x', title: 'Remove', 'aria-label': 'Remove', onclick: e => { e.stopPropagation(); x(); } }, icon('stop'))); }
 
@@ -226,13 +245,13 @@ async function suggest(q) {
   opts.push(...add.map(h => ({ ic: 'glass', t: h, run: () => go(searchUrl(h)) }))); drawSuggest(); mark();
 }
 function drawSuggest() {
-  const b = $('#suggest'), r = $('.tabcap.on').getBoundingClientRect(); b.style.left = Math.max(10, r.x) + 'px'; b.style.width = Math.max(320, Math.min(r.width, innerWidth - 20)) + 'px'; b.hidden = false;
-  b.replaceChildren(...opts.map(o => el('button', { class: 'sg', onmousedown: e => { e.preventDefault(); o.run(); } }, icon(o.ic), el('div', {}, el('b', { text: o.t }), o.s && el('small', { text: o.s })))));
+  const b = $('#suggest'), r = $('.tabcap.on').getBoundingClientRect(); b.style.left = Math.max(10, r.x) + 'px'; b.style.width = Math.max(320, Math.min(r.width, innerWidth - 20)) + 'px'; const was = !b.hidden; b.hidden = false;
+  b.replaceChildren(...opts.map(o => el('button', { class: 'sg', onmousedown: e => { e.preventDefault(); o.run(); } }, icon(o.ic), el('div', {}, el('b', { text: o.t }), o.s && el('small', { text: o.s }))))); if (!was) tone(b, () => !b.hidden).catch(() => {});
 }
 document.addEventListener('pointerdown', e => { if (document.body.classList.contains('edit') && !e.target.closest('.tabcap.on,#suggest')) endEdit(); });
 
 /* ---------- find ---------- */
-function openFind() { const t = cur(); if (!t?.wv || t.fail) return; $('#find').hidden = false; $('#findq').focus(); $('#findq').select(); }
+function openFind() { const t = cur(); if (!t?.wv || t.fail) return; $('#find').hidden = false; tone($('#find'), () => !$('#find').hidden).catch(() => {}); $('#findq').focus(); $('#findq').select(); }
 function closeFind() { if ($('#find').hidden) return; $('#find').hidden = true; $('#findn').textContent = ''; try { cur()?.wv?.stopFindInPage('clearSelection'); } catch {} }
 $('#findq').addEventListener('input', e => { const v = e.target.value; if (v) cur().wv.findInPage(v); else { cur().wv.stopFindInPage('clearSelection'); $('#findn').textContent = ''; } });
 $('#findq').addEventListener('keydown', e => { if (e.key === 'Escape') { closeFind(); cur().wv?.focus(); } if (e.key === 'Enter' && e.target.value) cur().wv.findInPage(e.target.value, { forward: !e.shiftKey, findNext: false }); });
@@ -244,31 +263,38 @@ function toggleSide() { const s = $('#side'); s.hidden = !s.hidden; S.settings.s
 function drawGrid() {
   const p = S.gridPriv, l = S.tabs.filter(t => t.priv === p), g = $('#grid'); flags(); strip();
   const pickTab = id => { S.cur = null; select(id); closeGrid(); };
-  g.replaceChildren(l.length ? el('div', { class: 'cards' }, l.map((t, i) => { const c = el('div', { class: 'tab' + (t.id === S.cur ? ' on' : ''), style: `animation-delay:${Math.min(i * 25, 200)}ms` }, el('div', { class: 'shotbox' }, el('button', { class: 'shot', 'aria-label': t.title || 'Start page', onclick: () => pickTab(t.id) }, t.url ? tile(t.url, t.title) : icon(t.page ? 'gear' : 'star'), t.thumb && el('img', { class: 'th', src: t.thumb, alt: '' })), el('button', { class: 'tabx', title: 'Close tab', 'aria-label': 'Close tab', onclick: () => closeTab(t.id) }, icon('stop'))), el('div', { class: 'cap2' }, el('span', { text: t.title || hostOf(t.url) || 'Start page' }))); return c; }))
+  g.replaceChildren(l.length ? el('div', { class: 'cards' }, l.map((t, i) => { const c = el('div', { class: 'tab' + (t.id === S.cur ? ' on' : ''), oncontextmenu: e => tabMenu(e, t), style: `animation-delay:${Math.min(i * 25, 200)}ms` }, el('div', { class: 'shotbox' }, el('button', { class: 'shot', 'aria-label': t.title || 'Start page', onclick: () => pickTab(t.id) }, t.url ? tile(t.url, t.title) : icon(t.page ? 'gear' : 'star'), t.thumb && el('img', { class: 'th', src: t.thumb, alt: '' })), el('button', { class: 'tabx', title: 'Close tab', 'aria-label': 'Close tab', onclick: () => closeTab(t.id) }, icon('stop'))), el('div', { class: 'cap2' }, el('span', { text: t.title || hostOf(t.url) || 'Start page' }))); return c; }))
     : el('div', { class: 'empty', style: 'padding-top:20vh' }, el('b', { text: p ? 'No private tabs' : 'No tabs open' }), p ? 'Pages you open here aren\u2019t saved in history.' : 'Press + to open one.'),
   el('div', { class: 'gridbar' }, el('button', { class: 'round glass', title: 'New tab', 'aria-label': 'New tab', onclick: () => { $('#grid').hidden = true; newTab('', { priv: p }); } }, icon('plus')), el('div', { class: 'seg glass' }, el('button', { class: p ? 'on' : '', text: 'Private', onclick: () => { S.gridPriv = true; drawGrid(); } }), el('button', { class: p ? '' : 'on', text: plural(S.tabs.filter(t => !t.priv).length, 'Tab'), onclick: () => { S.gridPriv = false; drawGrid(); } })), el('button', { class: 'btn', style: 'height:50px;border-radius:25px;padding:0 24px', text: 'Done', onclick: () => { const x = l.find(t => t.id === S.cur) || l[l.length - 1]; if (x) pickTab(x.id); else { $('#grid').hidden = true; newTab('', { priv: p }); } } })));
+  reglass();
 }
 
 /* ---------- sheets ---------- */
 const dim = ([r, g, b]) => (r * 299 + g * 587 + b * 114) / 1000 < 140;
 // Glass over a page is light or dark by what is behind it, not only by Windows: light glass on a black page is just grey.
 // The page's own colour gives the first answer; a look at the actual spot corrects it while the panel is still opening.
-async function tone() {
-  const s = $('#sheet'), t = cur(), name = S.sheet, set = d => s.classList.toggle('dark', d), web = $('#grid').hidden && t?.wv && !t.fail;
-  if (document.body.classList.contains('priv') || matchMedia('(prefers-color-scheme:dark)').matches) return set(true);
-  if (!web) return set(false);
-  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(t.bg || ''); set(!!m && dim(m.slice(1, 4).map(Number)));
+// Dark Windows and private tabs keep the glass dark; over something light it is then a deeper dark, so white words stay readable.
+const dusk = () => document.body.classList.contains('priv') || matchMedia('(prefers-color-scheme:dark)').matches;
+const shade = (n, lit) => { n.classList.toggle('dark', dusk() || !lit); n.classList.toggle('deep', dusk() && lit); };
+async function tone(s = $('#sheet'), still = (n => () => S.sheet === n)(S.sheet)) {
+  const t = cur(), web = $('#grid').hidden && t?.wv && !t.fail, set = lit => shade(s, lit);
+  if (!web) return set(!dusk());
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(t.bg || ''); set(!m || !dim(m.slice(1, 4).map(Number)));
   const a = s.getBoundingClientRect(), w = t.wv.getBoundingClientRect(), x = Math.max(a.x, w.x), y = Math.max(a.y, w.y), r = { x: x - w.x, y: y - w.y, width: Math.min(a.right, w.right) - x, height: Math.min(a.bottom, w.bottom) - y };
   if (r.width < 8 || r.height < 8) return; const c = await call('behind', t.wc, r).catch(() => null);
-  if (c && S.sheet === name && cur() === t) set(dim(c));
+  if (c && still() && cur() === t) set(!dim(c));
 }
-const POP = new Set(['look', 'menu', 'vault', 'login', 'qr', 'settings']);
+// The page under an open panel changed, so look again.
+const retone = () => { for (const q of ['#toast.on', '#banner:not([hidden])', '#find:not([hidden])', '#sheet:not([hidden])']) { const n = $(q); if (n) tone(n, () => n.matches(q)).catch(() => {}); } toneSide(); };
+// The sidebar only lies over the page in a narrow window. Beside it, it goes with the colour of the window.
+const thin = matchMedia('(max-width:760px)'), toneSide = () => { const n = $('#side'); if (n.hidden) return; if (thin.matches) tone(n, () => !n.hidden).catch(() => {}); else shade(n, flow() ? !dusk() : !S.barDark); }; thin.addEventListener('change', toneSide);
+const POP = new Set(['downloads', 'look', 'menu', 'vault', 'login', 'qr', 'settings']);
 function sheet(name, title, tools, ...body) {
-  hideFill(); $('#sheet').classList.toggle('pop', POP.has(name)); for (const n of ['menu', 'look', 'settings']) $('#sheet').classList.toggle(n, name === n); $('#scrim').classList.toggle('clear', POP.has(name));
+  hideFill(); $('#sheet').classList.toggle('pop', POP.has(name)); for (const n of ['menu', 'look', 'settings', 'downloads', 'pin']) $('#sheet').classList.toggle(n, name === n); $('#scrim').classList.toggle('clear', POP.has(name));
   const first = S.sheet !== name; S.sheet = name; const s = $('#sheet'), y = first ? 0 : s.querySelector('.body')?.scrollTop || 0;
   s.setAttribute('aria-label', title); s.hidden = false; $('#scrim').hidden = false;
   s.replaceChildren(...(name === 'menu' ? [] : [el('div', { class: 'sh' }, el('h1', { text: title }), el('button', { class: 'close', title: 'Close', 'aria-label': 'Close', onclick: closeSheet }, icon('stop')))]), ...(tools ? [el('div', { class: 'tools' }, tools)] : []), el('div', { class: 'body' }, ...body.flat()));
-  s.querySelector('.body').scrollTop = y; if (first) tone();
+  s.querySelector('.body').scrollTop = y; shape(s); if (first) tone();
 }
 function closeSheet() { if (S.sheet === 'login') call('vault-cancel').catch(() => {}); S.sheet = null; $('#sheet').hidden = true; $('#scrim').hidden = true; }
 $('#scrim').addEventListener('click', closeSheet);
@@ -280,11 +306,11 @@ async function openMenu() {
   const t = cur(), web = t.wv && !t.fail, ad = web && S.settings.ads !== false ? await call('ads', t.wc).catch(() => null) : null, done = f => () => { closeSheet(); f(); };
   const z = el('output', { text: Math.round(t.zoom * 100) + '%' }), zoom = d => { setZoom(d); z.textContent = Math.round(t.zoom * 100) + '%'; };
   sheet('menu', web ? t.title || hostOf(t.url) : 'Menu', null,
-    web && el('div', { class: 'card' }, act('mark', 'Add bookmark', done(() => mark1(false))), act('glasses', 'Add to Reading List', done(() => mark1(true))), act('phone', 'Open on iPhone', openQr), act('copy', 'Copy link', done(() => { call('copy', t.url); toast('Link copied'); }))),
+    web && el('div', { class: 'card' }, act('mark', 'Add bookmark', done(() => mark1(false))), act('glasses', 'Add to Reading List', done(() => mark1(true))), !t.priv && act('pin', 'Add to start page', done(() => pinPage(t))), act('phone', 'Open on iPhone', openQr), act('copy', 'Copy link', done(() => { call('copy', t.url); toast('Link copied'); }))),
     web && el('div', { class: 'card' }, act('pagefind', 'Find on page', done(openFind)), el('div', { class: 'row' }, icon('zoomin'), el('span', { class: 't' }, el('b', { text: 'Zoom' })), el('div', { class: 'zoom' }, el('button', { class: 'ib', text: '\u2212', 'aria-label': 'Zoom out', onclick: () => zoom(-1) }), z, el('button', { class: 'ib', text: '+', 'aria-label': 'Zoom in', onclick: () => zoom(1) }))), act('down', 'Save as PDF', done(async () => { if (await tryCall('save-page', t.wc)) toast('Page saved'); })), act('print', 'Print', done(() => tryCall('print', t.wc))), ad?.site && act('guard', ad.off ? 'Ads allowed here' : 'Blocking ads', done(async () => { await tryCall('ads-site', t.wc, ad.off); toast(ad.off ? `Blocking ads on ${ad.site}` : `Ads allowed on ${ad.site}`); reload(); }), el('small', { class: 'end', text: ad.off ? 'Block' : ad.blocked ? `${ad.blocked} blocked` : 'On' }))),
-    el('div', { class: 'card' }, act('plus', 'New tab', done(() => newTab())), act('eye', 'New private tab', done(() => newTab('', { priv: true }))), act('phone', 'iPhone sync', openSync), web && S.browser && act('out', `Open in ${S.browser}`, done(() => tryCall('open-there', t.url))), act('gear', 'Settings', openSettings)));
+    el('div', { class: 'card' }, act('plus', 'New tab', done(() => newTab())), act('dup', 'Duplicate tab', done(() => duplicate())), act('eye', 'New private tab', done(() => newTab('', { priv: true }))), act('phone', 'iPhone sync', openSync), web && S.browser && act('out', `Open in ${S.browser}`, done(() => tryCall('open-there', t.url))), innerWidth <= 640 && act('down', 'Downloads', openDownloads), innerWidth <= 640 && act('key', 'Passwords', openPasswords), act('gear', 'Settings', openSettings)));
 }
-async function mark1(reading) { const t = cur(); if (!t.wv) return; const ok = await tryCall('bookmark-add', t.title || t.url, t.url, reading); toast(ok ? (reading ? 'Added to Reading List' : 'Bookmark added') : 'Already saved'); await reloadLib(); }
+async function mark1(reading) { const t = cur(); if (!t.wv) return; const ok = await tryCall('bookmark-add', t.title || t.url, t.url.replace(/^view-source:/, ''), reading); toast(ok ? (reading ? 'Added to Reading List' : 'Bookmark added') : 'Already saved'); await reloadLib(); }
 async function openQr() { const t = cur(), svg = await call('qr', t.url); const q = el('div', { class: 'qr' }); q.append(document.importNode(new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement, true)); sheet('qr', 'Open on iPhone', null, q, el('p', { class: 'note', style: 'text-align:center;margin:0', text: 'Point your iPhone camera at this code and tap the link. The page opens in Safari.' })); }
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 function setZoom(d) { const t = cur(); if (!t?.wv) return; let i = ZOOMS.reduce((b, z, j) => Math.abs(z - t.zoom) < Math.abs(ZOOMS[b] - t.zoom) ? j : b, 0); keepZoom(hostOf(t.url), d === 0 ? null : ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + d))], t.priv); }
@@ -295,7 +321,7 @@ const LIBS = [['bookmarks', 'book', 'Bookmarks'], ['reading', 'glasses', 'Readin
 async function openLibrary(tab) {
   if (S.sheet) closeSheet(); if (!$('#grid').hidden) closeGrid();
   if (tab && tab !== libTab) libQ = ''; libTab = tab || libTab;
-  const s = $('#side'), was = s.hidden; s.hidden = false; if (was) { S.settings.side = true; saveSet().catch(() => {}); }
+  const s = $('#side'), was = s.hidden; s.hidden = false; toneSide(); if (was) { S.settings.side = true; saveSet().catch(() => {}); }
   const q = el('input', { class: 'field find', placeholder: libTab === 'history' ? 'Search history' : 'Search bookmarks', value: libQ, spellcheck: false, 'aria-label': 'Search' }); let qt;
   q.addEventListener('input', () => { libQ = q.value; clearTimeout(qt); qt = setTimeout(fill, 140); });
   const ph = S.sync.icloud?.on || S.sync.phone?.at;
@@ -321,7 +347,7 @@ async function fill() {
     for (const h of l) { const d = new Date(h.last), k = d.toDateString(); if (k !== day) { day = k; const diff = Math.round((new Date(new Date().toDateString()) - new Date(k)) / 864e5); out.push(el('div', { class: 'lab', text: diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) }), card = el('div', { class: 'card' })); } card.append(linkRow({ ...h, sub: `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} \u00b7 ${hostOf(h.url)}${h.phone ? ' \u00b7 iPhone' : ''}` }, async () => { await call('history-remove', h.url); fill(); })); }
     if (!l.length) out = [none(libQ ? 'No matches' : 'No history yet', libQ ? 'Try fewer letters.' : 'Pages you visit will be listed here.')];
   } else {
-    out = S.downloads.length ? [el('div', { class: 'card' }, S.downloads.map(d => el('div', { class: 'row' }, el('span', { class: 'dot g' }, icon('down')), el('div', { class: 't' }, el('b', { text: d.name }), el('small', { text: d.state === 'completed' ? `${size(d.got)} \u00b7 ${d.from}` : d.state === 'progressing' ? `${size(d.got)}${d.total ? ' of ' + size(d.total) : ''}` : d.state === 'sent' ? 'Sent to Free Download Manager' : d.state === 'cancelled' ? 'Cancelled' : 'Stopped' }), d.state === 'progressing' && d.total > 0 && el('div', { class: 'meter' }, el('i', { style: `width:${d.got / d.total * 100}%` }))), d.state === 'completed' ? [el('button', { class: 'btn q', text: 'Open', onclick: () => tryCall('download-act', d.id, 'open') }), ib('folder', 'Show in folder', () => tryCall('download-act', d.id, 'show'))] : d.state === 'progressing' && ib('stop', 'Cancel download', () => tryCall('download-act', d.id, 'cancel')))))] : [none('No downloads', 'Files you download this session will be listed here.')];
+    out = S.downloads.length ? [el('div', { class: 'card' }, S.downloads.map(d => el('div', { class: 'row' }, el('span', { class: 'dot g' }, icon('down')), el('div', { class: 't' }, el('b', { text: d.name }), el('small', { text: d.state === 'completed' ? [size(d.got), d.from].filter(Boolean).join(' \u00b7 ') : d.state === 'progressing' ? `${size(d.got)}${d.total ? ' of ' + size(d.total) : ''}` : d.state === 'sent' ? 'Sent to Free Download Manager' : d.state === 'cancelled' ? 'Cancelled' : 'Stopped' }), d.state === 'progressing' && d.total > 0 && el('div', { class: 'meter' }, el('i', { style: `width:${d.got / d.total * 100}%` }))), d.state === 'completed' ? [el('button', { class: 'btn q', text: 'Open', onclick: () => tryCall('download-act', d.id, 'open') }), ib('folder', 'Show in folder', () => tryCall('download-act', d.id, 'show'))] : d.state === 'progressing' && ib('stop', 'Cancel download', () => tryCall('download-act', d.id, 'cancel')))))] : [none('No downloads', 'Files you download will be listed here.')];
   }
   body.replaceChildren(...out);
 }
@@ -410,7 +436,7 @@ async function offerFill(t, d) {
   const press = o => e => { e.preventDefault(); if (Date.now() - fshown < 350) return; fquiet = Date.now() + 1200; hideFill(); o.run(); };
   n.replaceChildren(...l.map((o, i) => el('button', { class: 'sg' + (i === fpick ? ' on' : ''), role: 'option', onmousedown: press(o) }, o.tile ? tile(o.tile.uri, o.tile.name, true) : icon(o.ic), el('div', {}, el('b', { text: o.t }), el('small', { text: o.s })))));
   n.hidden = false; n.style.width = width + 'px'; const h = n.offsetHeight, below = w.y + (d.y + d.h) * z + 6;
-  n.style.left = Math.max(8, Math.min(w.x + d.x * z, innerWidth - width - 8)) + 'px'; n.style.top = (below + h > innerHeight - 8 ? Math.max(60, w.y + d.y * z - h - 6) : below) + 'px'; tellField();
+  n.style.left = Math.max(8, Math.min(w.x + d.x * z, innerWidth - width - 8)) + 'px'; n.style.top = (below + h > innerHeight - 8 ? Math.max(60, w.y + d.y * z - h - 6) : below) + 'px'; tellField(); if (!was) tone(n, () => !n.hidden).catch(() => {});
 }
 function fillKey(k) {
   if (!fopts.length) return; if (k === 'Enter') { const o = fopts[fpick]; if (o && Date.now() - fshown >= 350) { fquiet = Date.now() + 1200; hideFill(); o.run(); } return; }
@@ -425,7 +451,7 @@ const look = () => { const l = S.settings.look || {}; return { sky: 'sunrise', a
 // A short blob: address, so the styles don't carry the whole photo around.
 function usePhoto(bytes) { if (S.photo) URL.revokeObjectURL(S.photo); S.photo = bytes && URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })); }
 async function applyLook() {
-  const l = look(), d = document.documentElement; d.dataset.sky = l.sky; d.dataset.accent = l.accent; d.dataset.glass = l.glass;
+  const l = look(), d = document.documentElement; d.dataset.sky = l.sky; d.dataset.accent = l.accent; if (d.dataset.glass !== l.glass) { d.dataset.glass = l.glass; reglass(); }
   if (l.sky === 'photo') { if (!S.photo) usePhoto(await call('photo').catch(() => null)); if (S.photo) d.style.setProperty('--photo', `url("${S.photo}")`); else d.dataset.sky = 'sunrise'; }
   if (cur()) { strip(); if (!cur().wv) drawStart(); }
 }
@@ -455,7 +481,7 @@ function banner(ic, title, text, acts, extra, ttl) { queue.push({ ic, title, tex
 let bt; function next() {
   const b = queue.shift(), n = $('#banner'); showing = !!b; clearTimeout(bt); if (b?.ttl) bt = setTimeout(() => { b.acts[0][1](); next(); }, b.ttl); n.hidden = !b; if (!b) return;
   const done = f => async e => { e?.preventDefault?.(); const v = f(); next(); await v; };
-  n.replaceChildren(el('div', { class: 'top' }, el('span', { class: 'dot' }, icon(b.ic)), el('div', {}, el('b', { text: b.title }), el('small', { text: b.text }))), ...(b.extra || []), el('div', { class: 'acts' }, b.acts.map(([t, f, c]) => el('button', { class: 'btn ' + (c || ''), text: t, onclick: done(f) }))));
+  n.replaceChildren(el('div', { class: 'top' }, el('span', { class: 'dot' }, icon(b.ic)), el('div', {}, el('b', { text: b.title }), el('small', { text: b.text }))), ...(b.extra || []), el('div', { class: 'acts' }, b.acts.map(([t, f, c]) => el('button', { class: 'btn ' + (c || ''), text: t, onclick: done(f) })))); tone(n, () => !n.hidden).catch(() => {});
 }
 
 /* ---------- messages from the main process ---------- */
@@ -467,9 +493,9 @@ function goHome() {
 const CMD = {
   'new-tab-here': () => openNew(!!cur()?.priv), 'new-tab': () => openNew(false), 'new-private': () => { closeAll(); newTab('', { priv: true }); edit(); }, 'close-tab': () => closeTab(S.cur), address: () => { closeAll(); edit(); }, reload, 'hard-reload': () => cur()?.wv?.reloadIgnoringCache(), find: openFind, bookmark: () => mark1(false), reading: () => mark1(true), bookmarks: () => openLibrary('bookmarks'), history: () => openLibrary('history'), downloads: () => openLibrary('downloads'), passwords: openPasswords,
   print: () => cur()?.wv && tryCall('print', cur().wc), 'save-page': async () => { if (cur()?.wv && await tryCall('save-page', cur().wc)) toast('Page saved'); }, 'zoom-in': () => { setZoom(1); toast(Math.round(cur().zoom * 100) + '%'); }, 'zoom-out': () => { setZoom(-1); toast(Math.round(cur().zoom * 100) + '%'); }, 'zoom-reset': () => { if (cur()?.wv) { setZoom(0); toast(Math.round(cur().zoom * 100) + '%'); } }, home: goHome,
-  'next-tab': () => cycle(1), 'prev-tab': () => cycle(-1), reopen: () => { const c = S.closed.pop(); if (c) newTab(c.url, { title: c.title }); }, tabs: () => $('#grid').hidden ? openGrid() : closeGrid(), back: () => cur()?.wv?.goBack(), forward: () => cur()?.wv?.goForward(), devtools: () => cur()?.wv?.openDevTools()
+  'next-tab': () => cycle(1), 'prev-tab': () => cycle(-1), reopen: () => { const c = S.closed.pop(); if (c) newTab(c.url, { title: c.title }); }, tabs: () => $('#grid').hidden ? openGrid() : closeGrid(), back: () => cur()?.wv?.goBack(), forward: () => cur()?.wv?.goForward(), devtools: () => cur()?.wv?.openDevTools(), source: () => viewSource(), 'save-as': async () => { if (cur()?.wv && await tryCall('save-as', cur().wc)) toast('Page saved'); }
 };
-function closeAll() { $('#grid').hidden = true; if (S.sheet) closeSheet(); }
+function closeAll() { $('#grid').hidden = true; if (S.sheet) closeSheet(); closeMenu(); }
 let refusedAt = 0;
 const MSG = {
   'frame-field': async ({ id, d }) => { const t = S.tabs.find(t => t.wc === id); if (!t) return; await offerFill(t, d); if (d && !$('#fill').hidden) floating = true; },
@@ -477,7 +503,8 @@ const MSG = {
   cmd: c => { const m = /^tab-(\d)$/.exec(c); if (m) { const l = S.tabs.filter(t => t.priv === cur().priv), t = m[1] === '9' ? l[l.length - 1] : l[m[1] - 1]; if (t) { closeAll(); select(t.id); } } else CMD[c]?.(); },
   open: d => { const from = S.tabs.find(t => t.wc === d.from); newTab(d.search ? searchUrl(d.search) : d.url, { priv: d.priv ?? !!from?.priv, background: d.background && !S.settings.follow, after: from?.id }); },
   refused: d => { if (refusedAt && Date.now() - refusedAt < 4000) return; refusedAt = Date.now(); banner('out', 'Google won\u2019t allow sign-in here', `Google only accepts browsers it knows. You can carry on in ${d.name}.`, [['Not now', () => {}, 'q'], [`Open in ${d.name}`, () => tryCall('open-there', d.url)]]); },
-  downloads: d => { S.downloads = d; drawBar(); if (!$('#side').hidden && libTab === 'downloads') fill(); }, 'download-started': n => toast('Downloading ' + n),
+  downloads: d => { const was = new Map(S.downloads.map(x => [x.id, x])); if (d.some(x => x.state === 'completed' && was.get(x.id)?.state === 'progressing') && S.sheet !== 'downloads') S.dlNew = true; S.downloads = d.map(x => ({ ...x, gone: was.get(x.id)?.gone })); drawBar(); if (S.sheet === 'downloads') drawDownloads(); if (!$('#side').hidden && libTab === 'downloads') fill(); }, 'download-started': d => { isFile(d.tab); flyDownload(d); }, stayed: id => { const t = S.tabs.find(t => t.wc === id); if (t) trueUrl(t); },
+  context: d => pageMenu(d).catch(e => toast(e.message)), 'menu-key': menuKey,
   updates: u => { const was = S.updates.state; S.updates = u; if (setShown()) drawSettings(); else if (u.state === 'ready' && was !== 'ready') banner('down', `Siteline ${u.next} is ready`, 'Your tabs come back after the restart. Or carry on, and it installs when you close Siteline.', [['Later', () => {}, 'q'], ['Restart now', () => call('update-install')]]); },
   library: () => reloadLib(), toast, vault: v => { const was = S.vault.state; S.vault = v; if (v.state === 'locked' && S.sheet === 'vault' && was === 'open') openPasswords({ quiet: true }); if (was === 'unknown' && S.sheet === 'vault') openPasswords({ quiet: true }); if (S.sheet === 'sync') openSync(); if (setShown()) drawSettings(); if (v.state !== was) hideFill(); },
   ask: d => {
@@ -487,23 +514,7 @@ const MSG = {
   'offer-save': d => banner('key', d.update ? 'Update saved password?' : 'Save this password?', `${d.username || 'No username'} on ${d.host}. It will also be on your iPhone.`, [['Not now', () => call('vault-drop', d.id), 'q'], [d.update ? 'Update' : 'Save', async () => { toast('Saving to Bitwarden\u2026'); try { await call('vault-save', d.id); toast('Password saved'); } catch (e) { toast(e.message); } }]], null, 45000),
   'export-found': d => banner('phone', 'Safari export found', `Import history and bookmarks from \u201c${d.name}\u201d?`, [['Not now', () => call('import-skip', d.key), 'q'], ['Import', async () => { const r = await tryCall('import-found', d.key); if (r) imported(r); }]])
 };
-/* ---------- liquid glass ----------
-   Each floating panel gets its own displacement map: neutral in the middle, bending inward along the rim,
-   so whatever is behind the edge is refracted the way a thick lens would. Red = x shift, blue = y shift. */
-const lens = new WeakMap(); let lensN = 0;
-function shape(n) {
-  const w = Math.round(n.offsetWidth), h = Math.round(n.offsetHeight); if (w < 20 || h < 20) return;
-  const L = lens.get(n) || lens.set(n, { id: 'lens' + ++lensN }).get(n); if (L.w === w && L.h === h) return; L.w = w; L.h = h;
-  const r = Math.min(parseFloat(getComputedStyle(n).borderTopLeftRadius) || 0, h / 2), e = Math.min(26, h / 3);
-  const map = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="x" x1="1" x2="0"><stop stop-color="#000"/><stop offset="1" stop-color="red"/></linearGradient><linearGradient id="y" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#000"/><stop offset="1" stop-color="blue"/></linearGradient><filter id="b" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${e / 2.6}"/></filter></defs><rect width="${w}" height="${h}"/><rect width="${w}" height="${h}" fill="url(#x)"/><rect width="${w}" height="${h}" fill="url(#y)" style="mix-blend-mode:screen"/><rect x="${e / 2}" y="${e / 2}" width="${w - e}" height="${h - e}" rx="${Math.max(2, r - e / 2)}" fill="#800080" filter="url(#b)"/></svg>`);
-  L.f?.remove(); const NS = 'http://www.w3.org/2000/svg', mk = (t, a) => { const x = document.createElementNS(NS, t); for (const k in a) x.setAttribute(k, a[k]); return x; };
-  const f = L.f = mk('filter', { id: L.id, x: 0, y: 0, width: w, height: h, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' });
-  const im = mk('feImage', { x: 0, y: 0, width: w, height: h, result: 'm', preserveAspectRatio: 'none' }); im.setAttribute('href', map);
-  f.append(im, mk('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: { side: 9, sheet: 12 }[n.id] || 7, result: 's' }), mk('feDisplacementMap', { in: 's', in2: 'm', scale: 62, xChannelSelector: 'R', yChannelSelector: 'B' }));
-  $('#lenses defs').append(f); n.style.setProperty('--lens', `url(#${L.id})`);
-}
-const ro = new ResizeObserver(es => es.forEach(e => shape(e.target)));
-document.querySelectorAll('.glass').forEach(n => ro.observe(n));
+reglass();
 addEventListener('resize', hideFill);
 
 kin.on((n, d) => MSG[n]?.(d));
@@ -511,7 +522,7 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultP
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { paint(); if (S.sheet) tone(); });
 
 (async () => {
-  const b = await call('boot'); SITES.find(x => x.key === 'amz').url = `https://www.amazon.${AMAZON[b.country] || 'com'}/s?k=%s`; Object.assign(S, { lib: b.library, icons: b.icons, frequent: b.frequent, vault: b.vault, settings: b.settings, sync: b.sync, updates: b.updates, dev: b.dev, fdm: b.fdm, zooms: b.zooms, browser: b.browser }); await applyLook();
+  const b = await call('boot'); SITES.find(x => x.key === 'amz').url = `https://www.amazon.${AMAZON[b.country] || 'com'}/s?k=%s`; Object.assign(S, { pins: b.pins, lang: b.lang, downloads: b.downloads, lib: b.library, icons: b.icons, frequent: b.frequent, vault: b.vault, settings: b.settings, sync: b.sync, updates: b.updates, dev: b.dev, fdm: b.fdm, zooms: b.zooms, browser: b.browser }); await applyLook();
   document.body.classList.toggle('dev', b.dev); if (b.updatedTo) toast(`Updated to ${b.updatedTo}`);
   const how = b.resume ? 'last' : S.settings.startup || 'last', tabs = how === 'last' ? b.tabs : how === 'pages' ? (S.settings.startPages || []).map((url, i) => ({ url, on: !i })) : []; if (how !== 'last') S.closed = b.tabs.slice(-20);
   let on; for (const t of tabs) { const n = newTab(t.url, { title: t.title, background: true, lazy: true }); if (t.on) on = n.id; }

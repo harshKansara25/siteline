@@ -29,7 +29,7 @@ const MAIN = 'persist:main';
 const okPartition = p => p === MAIN || /^private-\d+$/.test(p);
 let win, store, vault, mirror, watcher, updates, ads, prefs = {}, allowed = [];
 const downloads = [], asks = new Map(), pending = new Map();
-let askId = 0;
+let askId = 0, leaving = false, next = null; // next: start again once this copy is gone, with this link ('' for none)
 const tell = (name, data) => { if (win && !win.isDestroyed()) win.webContents.send('main', name, data); };
 
 /* ---------- sessions: permissions and downloads ---------- */
@@ -59,16 +59,17 @@ function prepare(ses) {
     return !!host && want.some(k => settle(grants(), prefs.perms, host, [k]) === true);
   });
   ses.setDevicePermissionHandler(() => false);
-  ses.on('will-download', (_e, item) => {
+  ses.on('will-download', (_e, item, wc) => {
+    const asked = saveAs.delete(item.getURLChain()[0] || item.getURL()); // "Save image as" and "Save link as" always ask where
     const dir = folder(), { name, ext } = path.parse(item.getFilename().replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'download');
     let file = path.join(dir, name + ext); for (let i = 2; fs.existsSync(file) || downloads.some(d => d.file === file && d.state === 'progressing'); i++) file = path.join(dir, `${name} (${i})${ext}`);
-    const part = prefs.askSave ? path.join(dir, `${path.basename(file)}.${askId + 1}.siteline-part`) : null; // asking where: it downloads under this name until you answer
+    const part = prefs.askSave || asked ? path.join(dir, `${path.basename(file)}.${askId + 1}.siteline-part`) : null; // asking where: it downloads under this name until you answer
     item.setSavePath(part || file);
-    const d = { id: ++askId, name: path.basename(file), file, got: 0, total: item.getTotalBytes(), state: 'progressing', from: siteOf(item.getURL())?.host || '' };
+    const d = { id: ++askId, name: path.basename(file), file, got: 0, total: item.getTotalBytes(), state: 'progressing', from: siteOf(item.getURL())?.host || '', at: Date.now() };
     d.item = item; downloads.unshift(d);
     const push = () => tell('downloads', downloadView());
     let t = 0;
-    item.on('updated', (_e, s) => { d.got = item.getReceivedBytes(); d.total = item.getTotalBytes(); d.state = s; if (Date.now() - t > 200) { t = Date.now(); push(); } });
+    item.on('updated', (_e, s) => { d.got = item.getReceivedBytes(); d.total = item.getTotalBytes(); d.state = s; d.paused = item.isPaused(); if (Date.now() - t > 200) { t = Date.now(); push(); } });
     let where = null;
     const place = () => where ||= dialog.showSaveDialog(win, { title: 'Save as', defaultPath: file, properties: ['showOverwriteConfirmation'] }).then(r => { if (r.canceled) d.item?.cancel(); else { d.file = r.filePath; d.name = path.basename(r.filePath); push(); } return !r.canceled; });
     item.once('done', async (_e, s) => {
@@ -76,10 +77,11 @@ function prepare(ses) {
       d.state = d.sent ? 'sent' : s; d.got = item.getReceivedBytes(); d.item = null;
       // Mark as from the internet, so Windows SmartScreen checks it before it runs.
       if (s === 'completed' && process.platform === 'win32') fs.writeFile(d.file + ':Zone.Identifier', '[ZoneTransfer]\r\nZoneId=3\r\n', () => {});
+      if (s === 'completed' && !priv) keepDownloads(); // private tabs leave no list behind
       push();
     });
-    tell('download-started', d.name); push();
-    if (!priv && prefs.fdm !== false && fdm() && isWeb(item.getURL())) handOver(item, d).then(() => part && !d.sent && d.item && place()); else if (part) place();
+    d.priv = priv; const c = wc && !wc.isDestroyed() && wc.clicked; push(); tell('download-started', { id: d.id, name: d.name, tab: wc && !wc.isDestroyed() ? wc.id : 0, from: c && Date.now() - c.t < 8000 ? { id: wc.id, x: c.x, y: c.y } : null });
+    if (!priv && !asked && prefs.fdm !== false && fdm() && isWeb(item.getURL())) handOver(item, d).then(() => part && !d.sent && d.item && place()); else if (part) place();
   });
 }
 // Moves a finished download to the place that was chosen for it, or removes it if that was cancelled.
@@ -108,7 +110,10 @@ async function handOver(item, d) {
   const p = spawn(js ? process.execPath : f, js ? [f, url] : [url], { detached: true, stdio: 'ignore', env: js ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' } : process.env });
   await new Promise(r => { p.once('error', () => { back(); r(); }); p.once('spawn', () => { p.unref(); d.sent = true; item.cancel(); tell('toast', 'Sent to Free Download Manager'); r(); }); });
 }
-const downloadView = () => downloads.map(({ item, ...d }) => d);
+const downloadView = () => downloads.map(({ item, priv, ...d }) => d), saveAs = new Set();
+// The last finished downloads, so the list isn't empty after a restart. Cleared together with the history.
+function keepDownloads() { store.set('recentDownloads', downloads.filter(d => d.state === 'completed' && !d.priv).slice(0, 20).map(({ name, file, got, from, at }) => ({ name, file, got, from, at }))); }
+function forgetDownloads(since = 0) { for (let i = downloads.length; i--;) if (!downloads[i].item && downloads[i].at >= since) downloads.splice(i, 1); keepDownloads(); tell('downloads', downloadView()); }
 function ask(kind, data) { return new Promise(r => { const id = ++askId; asks.set(id, r); tell('ask', { id, kind, ...data }); }); }
 
 /* ---------- web contents ---------- */
@@ -116,9 +121,13 @@ const KEYS = {
   't': 'new-tab', 'w': 'close-tab', 'l': 'address', 'r': 'reload', 'f': 'find', 'd': 'bookmark', 'h': 'history', 'j': 'downloads', 'p': 'print', 'shift+b': 'bookmarks',
   '=': 'zoom-in', '+': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset', 'tab': 'next-tab', 'shift+tab': 'prev-tab', 'shift+t': 'reopen', 'shift+n': 'new-private', 'shift+r': 'hard-reload', 'shift+e': 'tabs', 'shift+l': 'passwords', 'shift+i': 'devtools', 'shift+d': 'reading'
 };
+// These reach Siteline only when the page has no use for them: Ctrl+S saves in a web app, Ctrl+U underlines in a mail.
+// A menu bar's shortcuts work that way, so there is one, never shown.
+const AFTER_PAGE = () => Menu.buildFromTemplate([{ label: 'Page', submenu: [['Save as', 'Ctrl+S', 'save-as'], ['View page source', 'Ctrl+U', 'source']].map(([label, accelerator, cmd]) => ({ label, accelerator, click: () => tell('cmd', cmd) })) }]);
 function keys(wc) {
   wc.on('before-input-event', (e, i) => {
     if (i.type !== 'keyDown') return;
+    if (menuOpen) { e.preventDefault(); if (!/^(Shift|Control|Alt|Meta)$/.test(i.key)) tell('menu-key', i.key); return; } // the page keeps the cursor, the menu gets the keys
     if (framed.has(wc.id)) { // the list under a box in a frame
       if (/^Arrow(Up|Down)$/.test(i.key) || (i.key === 'Enter' && framed.get(wc.id))) { e.preventDefault(); framed.set(wc.id, true); tell('frame-key', { id: wc.id, key: i.key }); if (i.key === 'Enter') framed.delete(wc.id); return; }
       unframe(wc); if (i.key === 'Escape') return e.preventDefault();
@@ -133,15 +142,57 @@ function keys(wc) {
     if (cmd) { e.preventDefault(); tell('cmd', cmd); }
   });
 }
+/* ---------- right-click menus ----------
+   The interface draws the menu, so it can be glass. What was clicked stays here: the interface only names what to do with it. */
+let menuOpen = false, spot = null, spotN = 0;
+function context(wc, p) {
+  const own = wc === win?.webContents, sel = p.selectionText.trim(); if (own && !p.isEditable && !sel) return;
+  const h = wc.navigationHistory, f = p.editFlags || {}, web = isWeb(p.srcURL) ? p.srcURL : ''; spot = { n: ++spotN, wc, p };
+  tell('context', { n: spotN, id: wc.id, own, x: p.x, y: p.y, url: wc.getURL(), back: h.canGoBack(), fwd: h.canGoForward(), sel: sel.slice(0, 1000),
+    link: isWeb(p.linkURL) ? { url: p.linkURL, text: (p.linkText || '').trim().slice(0, 200) } : null,
+    image: p.mediaType === 'image' || p.mediaType === 'canvas' ? { url: web, save: p.mediaType === 'image' && !!p.srcURL } : null, media: /^(video|audio)$/.test(p.mediaType) && web ? { kind: p.mediaType, url: web } : null,
+    edit: p.isEditable ? { fix: p.misspelledWord ? p.dictionarySuggestions.slice(0, 4) : [], word: p.misspelledWord || '', undo: f.canUndo, redo: f.canRedo, cut: f.canCut, copy: f.canCopy, paste: f.canPaste, all: f.canSelectAll } : null });
+}
+const keepAs = (wc, url) => { if (!url) return; saveAs.add(url); wc.downloadURL(url); };
+const ON_PAGE = {
+  cut: w => w.cut(), copy: w => w.copy(), paste: w => w.paste(), plain: w => w.pasteAndMatchStyle(), undo: w => w.undo(), redo: w => w.redo(), all: w => w.selectAll(),
+  fix: (w, p, i) => p.dictionarySuggestions[i] && w.replaceMisspelling(p.dictionarySuggestions[i]), learn: (w, p) => { if (p.misspelledWord) w.session.addWordToSpellCheckerDictionary(p.misspelledWord); },
+  'copy-image': (w, p) => w.copyImageAt(p.x, p.y), 'save-image': (w, p) => keepAs(w, p.srcURL), 'save-link': (w, p) => keepAs(w, isWeb(p.linkURL) && p.linkURL), inspect: (w, p) => w.inspectElement(p.x, p.y)
+};
+// "Save as" keeps a web page whole, as one file or as a PDF. A picture or a text file on its own is saved as it is.
+async function savePage(wc, pdf) {
+  const url = wc.getURL(), page = url.replace(/^view-source:/, ''), type = page !== url ? 'source' : await wc.executeJavaScriptInIsolatedWorld(990, [{ code: 'document.contentType' }]).catch(() => 'text/html');
+  if (!pdf && !/^(text\/html|application\/xhtml\+xml)$/.test(type)) { keepAs(wc, page); return false; }
+  const name = (wc.getTitle() || 'page').replace(/[<>:"/\\|?*]/g, '_').slice(0, 120), kinds = [{ name: 'Web page, complete', extensions: ['html'] }, { name: 'Web page, single file', extensions: ['mhtml'] }, { name: 'PDF', extensions: ['pdf'] }];
+  const { canceled, filePath: file } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(wc) || win, { title: 'Save as', defaultPath: path.join(folder(), name + (pdf ? '.pdf' : '.html')), filters: pdf ? kinds.reverse() : kinds }); if (canceled) return false;
+  try { if (/\.pdf$/i.test(file)) fs.writeFileSync(file, await wc.printToPDF({ printBackground: true })); else await wc.savePage(file, /\.mhtml$/i.test(file) ? 'MHTML' : 'HTMLComplete'); }
+  catch { throw new Error('Couldn\u2019t save it there. Try another name or folder.'); }
+  return true;
+}
+// A plain window without tabs. Its title always starts with the real site, like the sign-in popups.
+function openWindow(wc, url) {
+  if (!isWeb(url)) return;
+  const w = new BrowserWindow({ width: 1100, height: 800, autoHideMenuBar: true, icon: ICON, webPreferences: { session: wc.session, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: true, safeDialogs: true } }), c = w.webContents, h = c.navigationHistory;
+  const name = () => w.setTitle(`${siteOf(c.getURL())?.host || 'Siteline'} \u2014 ${c.getTitle()}`);
+  w.on('page-title-updated', e => { e.preventDefault(); name(); }); c.on('did-navigate', () => { name(); refused(c, c.getURL(), [wc.isDestroyed() ? '' : wc.getURL()]); });
+  c.setWindowOpenHandler(d => { if (isWeb(d.url)) inMain({ url: d.url, priv: !c.session.isPersistent() }); return { action: 'deny' }; });
+  c.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown') return; const k = i.key.toLowerCase(), z = d => c.setZoomLevel(d ? c.getZoomLevel() + d : 0);
+    const f = i.control && !i.alt ? { w: () => w.close(), r: () => c.reload(), p: () => c.print(), '=': () => z(.5), '+': () => z(.5), '-': () => z(-.5), 0: () => z(0) }[k] : i.alt ? { arrowleft: () => h.goBack(), arrowright: () => h.goForward() }[k] : { f5: () => c.reload(), f12: () => c.openDevTools() }[k];
+    if (f) { e.preventDefault(); f(); }
+  });
+  ads?.watch(c); w.loadURL(url).catch(() => {});
+}
+// Sign-in popups and plain windows have no interface of ours to draw in, so Windows draws their menu.
 function menu(wc, p) {
   const m = [], add = (label, click, enabled = true) => m.push({ label, click, enabled }), sep = () => m.length && m[m.length - 1].type !== 'separator' && m.push({ type: 'separator' });
   if (isWeb(p.linkURL)) { add('Open in new tab', () => tell('open', { url: p.linkURL, from: wc.id, background: true })); add('Open in private tab', () => tell('open', { url: p.linkURL, priv: true })); add('Add to Reading List', () => { store.addBookmark(p.linkText || p.linkURL, p.linkURL, true); tell('library'); tell('toast', 'Added to Reading List'); }); add('Copy link', () => clipboard.writeText(p.linkURL)); sep(); }
   if (p.mediaType === 'image' && p.srcURL) { if (isWeb(p.srcURL)) add('Open image in new tab', () => tell('open', { url: p.srcURL, from: wc.id })); add('Save image', () => wc.downloadURL(p.srcURL)); add('Copy image', () => wc.copyImageAt(p.x, p.y)); sep(); }
   if (p.isEditable) { p.dictionarySuggestions.slice(0, 4).forEach(s => add(s, () => wc.replaceMisspelling(s))); sep(); m.push({ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }); }
   else if (p.selectionText.trim()) { m.push({ role: 'copy' }); add(`Search for "${p.selectionText.trim().slice(0, 28)}"`, () => tell('open', { search: p.selectionText.trim(), from: wc.id })); }
-  if (!m.length) { const h = wc.navigationHistory; add('Back', () => h.goBack(), h.canGoBack()); add('Forward', () => h.goForward(), h.canGoForward()); add('Reload', () => wc.reload()); sep(); add('Save page as\u2026', () => tell('cmd', 'save-page')); add('Print\u2026', () => wc.print()); }
+  if (!m.length) { const h = wc.navigationHistory; add('Back', () => h.goBack(), h.canGoBack()); add('Forward', () => h.goForward(), h.canGoForward()); add('Reload', () => wc.reload()); sep(); add('Save page as\u2026', () => savePage(wc).catch(e => tell('toast', e.message))); add('Print\u2026', () => wc.print()); }
   sep(); add('Inspect', () => wc.inspectElement(p.x, p.y));
-  Menu.buildFromTemplate(m).popup({ window: win });
+  Menu.buildFromTemplate(m).popup({ window: BrowserWindow.fromWebContents(wc) || win });
 }
 /* ---------- how pages look, sleep and are handed over ---------- */
 const typed = new Set(), busy = new Set(), naps = new Map(); let waking = null, napId = 0;
@@ -169,26 +220,30 @@ app.on('session-created', ses => { if (store) prepare(ses); });
 app.on('web-contents-created', (_e, wc) => {
   const type = wc.getType();
   wc.on('will-attach-webview', (e, wp, params) => {
-    if (wc !== win?.webContents || !okPartition(params.partition) || !(isWeb(params.src) || params.src === 'about:blank')) return e.preventDefault();
+    if (wc !== win?.webContents || !okPartition(params.partition) || !(isWeb(params.src.replace(/^view-source:/, '')) || params.src === 'about:blank')) return e.preventDefault();
     Object.assign(wp, pagePrefs(), { preload: PAGE_PRELOAD, nodeIntegration: false, nodeIntegrationInSubFrames: false, nodeIntegrationInWorker: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false, spellcheck: true, safeDialogs: true });
     prepare(session.fromPartition(params.partition));
     const nap = /^https:\/\/wake\.invalid\/(\d+)$/.exec(params.src)?.[1]; if (nap) { params.src = ''; waking = naps.get(nap) || { entries: [], index: 0 }; naps.delete(nap); }
   });
   if (type !== 'webview' && type !== 'window') return;
   wc.on('login', (e, _d, info, cb) => { e.preventDefault(); ask('auth', { host: info.host, realm: info.realm }).then(r => r ? cb(r.username, r.password) : cb()); });
-  if (type === 'window') { // sign-in popups
+  wc.on('will-prevent-unload', e => {
+    if (wc === win?.webContents) return;
+    if (dialog.showMessageBoxSync((type === 'window' && BrowserWindow.fromWebContents(wc)) || win, { type: 'question', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, message: 'Leave this page?', detail: 'Changes you made may not be saved.' }) === 0) return e.preventDefault();
+    tell('stayed', wc.id); if (next !== null) { next = null; store.set('resume', false); } // staying, so it won't start again either
+  });
+  if (type === 'window') { // sign-in popups and plain windows
     wc.on('context-menu', (_e, p) => { if (wc !== win?.webContents) menu(wc, p); });
     return;
   }
   keys(wc); ads?.watch(wc);
-  wc.on('before-mouse-event', (_e, m) => { if (/^mouse(Down|Wheel)$/.test(m.type)) unframe(wc); else if (m.type === 'mouseUp' && m.button === 'left') setTimeout(() => inFrame(wc), 60); });
+  wc.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseDown') wc.clicked = { x: m.x, y: m.y, t: Date.now() }; if (/^mouse(Down|Wheel)$/.test(m.type)) unframe(wc); else if (m.type === 'mouseUp' && m.button === 'left') setTimeout(() => inFrame(wc), 60); });
   const id = wc.id; wc.born = { size: prefs.fontSize || 16, font: prefs.font || '' };
   wc.on('did-navigate', () => { framed.delete(id); typed.delete(id); busy.delete(id); wc.textKey = null; dressText(wc); });
   wc.on('destroyed', () => { framed.delete(id); typed.delete(id); busy.delete(id); });
   for (const ev of ['did-navigate', 'did-navigate-in-page']) wc.on(ev, () => refused(wc, wc.getURL(), wc.navigationHistory.getAllEntries().map(e => e.url)));
   if (waking) { const n = waking; waking = null; setImmediate(() => wc.navigationHistory.restore(n).catch(() => n.entries[n.index] && wc.loadURL(n.entries[n.index].url).catch(() => {}))); }
-  wc.on('context-menu', (_e, p) => menu(wc, p));
-  wc.on('will-prevent-unload', e => { if (dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, message: 'Leave this page?', detail: 'Changes you made may not be saved.' }) === 0) e.preventDefault(); });
+  wc.on('context-menu', (_e, p) => context(wc, p));
   wc.setWindowOpenHandler(d => {
     if (!isWeb(d.url) && d.url !== 'about:blank') return { action: 'deny' };
     if (d.disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: { parent: win, width: 520, height: 680, autoHideMenuBar: true, icon: ICON, webPreferences: { preload: undefined, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false } } };
@@ -210,7 +265,7 @@ ipcMain.on('page:login', (e, d) => {
   setTimeout(() => pending.delete(id), 120000);
   setTimeout(() => tell('offer-save', { id, host: siteOf(url).host, username, update: c.action === 'update' }), 900);
 });
-const guest = id => { const wc = webContents.fromId(id); if (!wc || wc.isDestroyed() || wc.getType() !== 'webview') throw new Error('That tab is closed.'); return wc; };
+const guest = id => { if (!id) throw new Error('This page is still opening. Try again in a moment.'); const wc = webContents.fromId(id); if (!wc || wc.isDestroyed() || wc.getType() !== 'webview') throw new Error('That tab is closed.'); return wc; };
 const FILL = v => `(()=>{const v=${JSON.stringify(v).replace(/</g, '\\u003c')};const vis=i=>i.offsetParent&&!i.disabled&&!i.readOnly;
  const set=(el,x)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;el.focus();s.call(el,x);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))};
  const pws=[...document.querySelectorAll('input[type=password]')].filter(vis),pw=pws.find(p=>!/new-password/.test(p.autocomplete))||pws[0];
@@ -234,7 +289,12 @@ async function inFrame(wc) {
   if (![d.x, d.y, d.w, d.h].every(Number.isFinite) || wc.isDestroyed()) return;
   framed.set(wc.id, false); tell('frame-field', { id: wc.id, d: { kind: d.kind === 'user' ? 'user' : 'password', q: String(d.q || '').slice(0, 100), x: d.x, y: d.y, w: d.w, h: d.h } });
 }
-function copySecret(text) { clipboard.writeText(text); setTimeout(() => { if (clipboard.readText() === text) clipboard.clear(); }, 30000); }
+// A copied password leaves the clipboard after 30 seconds or when Siteline closes, unless something else was copied since. readText() answers with a promise.
+let secret = null, secretT;
+function copySecret(text) { clipboard.writeText(text); secret = text; clearTimeout(secretT); secretT = setTimeout(wipeSecret, 30000); }
+async function wipeSecret(tries = 5) {
+  try { if (secret !== null && await clipboard.readText() === secret) clipboard.clear(); secret = null; } catch { if (tries > 0) { await new Promise(r => setTimeout(r, 400)); return wipeSecret(tries - 1); } secret = null; } // another app can be holding the clipboard
+}
 
 /* ---------- Apple's bookmarks extension, which only works in Chrome or Edge ---------- */
 function addApple() {
@@ -281,7 +341,7 @@ function onWhite(img) {
   return nativeImage.createFromBitmap(px, { width, height });
 }
 const api = {
-  boot: () => ({ resume: resume(), country: app.getLocaleCountryCode(), zooms: store.get('zooms', {}), browser: browser()?.name || null, dev: !app.isPackaged, fdm: !!fdm(), updates: updates.view, updatedTo: updatedTo(), library: library(), icons: store.icons(), frequent: store.frequent(), vault: vault.view(), settings: store.get('settings', {}), tabs: store.get('tabs', []), platform: process.platform, first: !store.get('welcomed'), sync: syncView() }),
+  boot: () => ({ resume: resume(), country: app.getLocaleCountryCode(), zooms: store.get('zooms', {}), browser: browser()?.name || null, dev: !app.isPackaged, fdm: !!fdm(), updates: updates.view, updatedTo: updatedTo(), downloads: downloadView(), pins: store.get('pins', { list: [], hidden: [] }), lang: (l => /^zh/i.test(l) ? l : l.split('-')[0])(app.getPreferredSystemLanguages()[0] || app.getLocale() || 'en'), library: library(), icons: store.icons(), frequent: store.frequent(), vault: vault.view(), settings: store.get('settings', {}), tabs: store.get('tabs', []), platform: process.platform, first: !store.get('welcomed'), sync: syncView() }),
   welcomed: () => store.set('welcomed', true),
   'update-check': () => updates.check(), 'update-install': () => { store.set('resume', true); updates.install(); },
   settings: s => { store.set('settings', s); applyPrefs(s); },
@@ -292,13 +352,14 @@ const api = {
     opener: await Promise.resolve().then(() => app.getApplicationInfoForProtocol('https://')).then(a => ({ name: a.name, mine: path.resolve(a.path).toLowerCase() === process.execPath.toLowerCase() }), () => null)
   }),
   'settings-reset': () => { const s = store.get('settings', {}).side ? { side: true } : {}; store.set('settings', s); store.set('downloadDir', null); applyPrefs(s); return s; },
-  restart: () => { store.set('resume', true); app.relaunch(); app.quit(); },
+  restart: () => { store.set('resume', true); if (updates.view.state === 'ready') return updates.install(); next = ''; app.quit(); }, // a waiting update installs now and opens Siteline itself
   'grant-set': (host, kind, on) => { const g = store.get('grants', {}); if (typeof on === 'boolean' && LABEL[kind]) g[`${host}|${kind}`] = on; else delete g[`${host}|${kind}`]; store.set('grants', g); },
   'ads-block-again': s => { allowed = allowed.filter(x => x !== s); store.set('adsAllowed', allowed); },
   'folder-pick': async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose a download folder', defaultPath: folder(), properties: ['openDirectory', 'createDirectory'] }); if (!r.canceled) store.set('downloadDir', r.filePaths[0]); },
   'folder-reset': () => store.set('downloadDir', null),
   zoom: (host, z) => { const all = store.get('zooms', {}); if (z > 0) all[host] = z; else delete all[host]; store.set('zooms', all); },
   nap: id => { const wc = guest(id), h = wc.navigationHistory; if (typed.has(id) || busy.has(id) || wc.isCurrentlyAudible() || !wc.session.isPersistent()) return null; naps.set(String(++napId), { entries: h.getAllEntries(), index: h.getActiveIndex() }); return napId; },
+  'copy-tab': id => { const h = guest(id).navigationHistory; naps.set(String(++napId), { entries: h.getAllEntries(), index: h.getActiveIndex() }); return napId; },
   'nap-drop': n => { naps.delete(String(n)); },
   'open-there': u => { const b = browser(); if (!b || !isWeb(u)) throw new Error('Chrome or Edge was not found on this PC.'); openThere(b, u, () => tell('toast', b.name + " didn't open")); },
   tabs: t => store.set('tabs', t.filter(x => isWeb(x.url)).slice(0, 200)),
@@ -312,7 +373,7 @@ const api = {
     allowed = allowed.filter(x => x !== s); if (!block) allowed.push(s); else ads.quiet.delete(s); store.set('adsAllowed', allowed);
   },
   history: (q, l, o) => store.history(q, l, o), frequent: () => store.frequent(),
-  'history-remove': u => store.removeHistory(u), 'history-clear': s => store.clearHistory(s),
+  'history-remove': u => store.removeHistory(u), 'history-clear': s => { store.clearHistory(s); forgetDownloads(s); },
   library, 'bookmark-add': (t, u, r) => isWeb(u) && store.addBookmark(t, u, r), 'bookmark-remove': id => store.removeBookmark(id),
   snap: async id => { const img = await guest(id).capturePage(); return img.isEmpty() ? null : 'data:image/jpeg;base64,' + onWhite(img.resize({ width: 560 })).toJPEG(72).toString('base64'); },
   behind: async (id, r) => { const [x, y, width, height] = [r.x, r.y, r.width, r.height].map(v => Math.max(0, Math.round(v))), img = await guest(id).capturePage({ x, y, width, height }); if (img.isEmpty()) return null; const b = onWhite(img.resize({ width: 24, height: 24 })).toBitmap(), c = [0, 0, 0], n = b.length / 4; for (let i = 0; i < b.length; i += 4) for (let k = 0; k < 3; k++) c[k] += b[i + 2 - k] / n; return c.map(Math.round); }, // the average colour under a panel
@@ -320,11 +381,22 @@ const api = {
   qr: u => QR.toString(u, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), copy: t => clipboard.writeText(String(t)),
   answer: (id, v) => { asks.get(id)?.(v); asks.delete(id); },
   print: id => guest(id).print(),
-  'save-page': async id => { const wc = guest(id); const r = await dialog.showSaveDialog(win, { defaultPath: path.join(folder(), (wc.getTitle() || 'page').replace(/[<>:"/\\|?*]/g, '_') + '.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }, { name: 'Web page', extensions: ['mhtml'] }] }); if (r.canceled) return false; if (/\.mhtml$/i.test(r.filePath)) await wc.savePage(r.filePath, 'MHTML'); else fs.writeFileSync(r.filePath, await wc.printToPDF({ printBackground: true })); return true; },
+  'menu-open': on => { menuOpen = !!on; },
+  'page-act': (n, what, arg) => { if (!spot || spot.n !== n || spot.wc.isDestroyed()) throw new Error('That page has changed. Right-click it again.'); return void ON_PAGE[what]?.(spot.wc, spot.p, arg); },
+  'open-window': (id, u) => openWindow(guest(id), u),
+  'save-as': id => savePage(guest(id)), 'save-page': id => savePage(guest(id), true),
+  pins: p => store.set('pins', { list: (p?.list || []).filter(b => isWeb(b.url)).slice(0, 60).map(b => ({ url: b.url, title: String(b.title || '').slice(0, 200) })), hidden: (p?.hidden || []).filter(isWeb).slice(-500) }),
   'clear-cookies': () => session.fromPartition(MAIN).clearStorageData(), 'clear-cache': () => session.fromPartition(MAIN).clearCache(),
   'end-private': async p => { if (/^private-\d+$/.test(p)) { const s = session.fromPartition(p); await s.clearStorageData(); await s.clearCache(); } },
   downloads: downloadView,
-  'download-act': (id, a) => { const d = downloads.find(x => x.id === id); if (!d) return; if (a === 'cancel') d.item?.cancel(); if (a === 'open' && d.state === 'completed') return shell.openPath(d.file); if (a === 'show') shell.showItemInFolder(d.file); },
+  'download-act': async (id, a) => {
+    const d = downloads.find(x => x.id === id); if (!d) return;
+    if (a === 'cancel') d.item?.cancel(); if (a === 'pause' && d.item) { d.item.pause(); d.paused = true; } if (a === 'resume' && d.item) { d.paused = false; d.item.resume(); } if (/^(pause|resume)$/.test(a)) tell('downloads', downloadView());
+    if (/^(open|show)$/.test(a) && d.state === 'completed' && !fs.existsSync(d.file)) throw new Error('That file was moved or deleted.');
+    if (a === 'open' && d.state === 'completed') { const e = await shell.openPath(d.file); if (e) throw new Error("Windows couldn't open that file."); } if (a === 'show') shell.showItemInFolder(d.file);
+  },
+  'download-icon': async id => { const d = downloads.find(x => x.id === id), i = d && await app.getFileIcon(d.file, { size: 'normal' }).catch(() => null); return i && !i.isEmpty() ? i.toDataURL() : null; },
+  'downloads-gone': () => downloads.filter(d => d.state === 'completed' && !fs.existsSync(d.file)).map(d => d.id), 'downloads-clear': () => forgetDownloads(), 'downloads-folder': async () => { await shell.openPath(folder()); },
   sync: syncView,
   'mirror-on': f => { if (!findProfiles().some(p => p.file === f)) throw new Error('That bookmarks file was not found.'); store.set('mirror', f); mirror.last = null; mirror.start(); return syncView(); },
   'mirror-off': () => { mirror.disconnect(); return syncView(); },
@@ -380,10 +452,24 @@ for (const [k, fn] of Object.entries(api)) ipcMain.handle('ui:' + k, async (e, .
 /* ---------- start ---------- */
 const ICON = path.join(__dirname, '..', 'ui', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 const argUrl = argv => argv.slice(1).find(isWeb);
+// Bring the main window to the front, with a link to open or without. It can have been closed while a plain window stayed.
+async function inMain(d) { if (win === null) await openMain(); if (d) tell('open', d); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } }
+async function openMain() {
+  const b = store.get('bounds', { width: 1280, height: 860 });
+  win = new BrowserWindow({ ...b, minWidth: 460, minHeight: 480, show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0e1a20' : '#eef3f3', titleBarStyle: 'hidden', titleBarOverlay: process.platform === 'win32' ? { color: '#00000000', symbolColor: '#223', height: 52 } : false, icon: ICON, webPreferences: { preload: path.join(__dirname, 'preload-ui.js'), webviewTag: true, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  win.setMenu(AFTER_PAGE()); win.setAutoHideMenuBar(false); win.setMenuBarVisibility(false); // Alt must not bring it up either
+  keys(win.webContents);
+  win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('context-menu', (_e, p) => context(win.webContents, p)); win.webContents.on('did-start-loading', () => { menuOpen = false; }); win.on('blur', () => { if (menuOpen) tell('menu-key', 'Escape'); });
+  win.on('close', () => { if (!win.isMaximized() && !win.isFullScreen()) store.set('bounds', win.getBounds()); });
+  win.once('ready-to-show', () => win.show()); win.on('closed', () => { win = null; vault?.cancel(); app.quit(); }); // plain windows go with it, unless one holds unsaved words
+  await win.loadFile(UI);
+}
 app.whenReady().then(async () => {
   if (adopted === 'locked' && dialog.showMessageBoxSync({ type: 'info', title: 'Siteline', message: 'Close Kinara to bring your data across', detail: 'Your bookmarks, history and sign-ins are still in use by Kinara. Close it, then choose Try again.', buttons: ['Try again', 'Start fresh'], cancelId: 1, noLink: true }) === 0) { app.relaunch(); return app.exit(); }
   Menu.setApplicationMenu(null);
   store = new Store(app.getPath('userData')); prefs = store.get('settings', {}); allowed = store.get('adsAllowed', []);
+  for (const d of store.get('recentDownloads', [])) downloads.push({ ...d, id: ++askId, state: 'completed', total: d.got });
   { const g = store.get('grants', {}); if (Object.keys(g).some(k => k.endsWith('|media'))) store.set('grants', split(g)); }
   ads = new Adblock({ dir: path.join(app.getPath('userData'), 'filters'), fetch: u => net.fetch(u, { credentials: 'omit' }), enabled: () => prefs.ads !== false, allowed: () => allowed, local: TEST('SITELINE_LISTS') });
   ads.start().catch(e => console.error('Ad blocker:', e.message));
@@ -394,29 +480,30 @@ app.whenReady().then(async () => {
   const hello = new Hello({ name: path.basename(app.getPath('userData')) + ' Bitwarden', stub: TEST('SITELINE_HELLO') });
   vault = new Vault({ bin, dataDir: bwDir, hello, changed: () => tell('vault', vault.view()) }); hello.check().then(() => vault.changed());
   const cur = store.get('settings', {}); nativeTheme.themeSource = ['light', 'dark'].includes(cur.theme) ? cur.theme : 'system';
-  const b = store.get('bounds', { width: 1280, height: 860 });
-  win = new BrowserWindow({ ...b, minWidth: 460, minHeight: 480, show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0e1a20' : '#eef3f3', titleBarStyle: 'hidden', titleBarOverlay: process.platform === 'win32' ? { color: '#00000000', symbolColor: '#223', height: 52 } : false, icon: ICON, webPreferences: { preload: path.join(__dirname, 'preload-ui.js'), webviewTag: true, sandbox: true, contextIsolation: true, nodeIntegration: false } });
-  keys(win.webContents);
-  win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('context-menu', (_e, p) => { if (p.isEditable) Menu.buildFromTemplate([{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }]).popup({ window: win }); });
-  win.on('close', () => { if (!win.isMaximized() && !win.isFullScreen()) store.set('bounds', win.getBounds()); });
-  win.once('ready-to-show', () => win.show());
   mirror = new Mirror(store, () => tell('library'));
   watcher = new ExportWatcher(store, f => { lastFound = f; tell('export-found', { key: f.key, name: f.name }); }, () => [cloudDir() && { dir: path.join(cloudDir(), 'Downloads'), any: true }, { dir: app.getPath('downloads'), any: false }].filter(Boolean));
-  await win.loadFile(UI);
+  await openMain();
   const first = argUrl(process.argv); if (first) tell('open', { url: first });
   mirror.start(); watcher.start(); vault.refresh(); connectApple(); setInterval(connectApple, 10000);
   for (const ev of ['suspend', 'lock-screen']) powerMonitor.on(ev, () => vault.lock());
   setInterval(() => { if (powerMonitor.getSystemIdleTime() > (prefs.lockAfter || 15) * 60) vault.lock(); }, 60000);
   updates.start();
-  if (DEV) { let t; fs.watch(path.dirname(UI), () => { clearTimeout(t); t = setTimeout(() => win.webContents.reloadIgnoringCache(), 120); }); } // saved a file in ui/
+  if (DEV) { let t; fs.watch(path.dirname(UI), () => { clearTimeout(t); t = setTimeout(() => win?.webContents.reloadIgnoringCache(), 120); }); } // saved a file in ui/
 });
 if (!app.isPackaged) global.siteline = { get updates() { return updates; } }; // for test/e2e.js
-app.on('second-instance', (_e, argv) => { const u = argUrl(argv); if (u) tell('open', { url: u }); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', (_e, argv) => {
+  const u = argUrl(argv); if (leaving) { next = u || next || ''; return; } // almost gone: start fresh right after
+  inMain(u && { url: u });
+});
 let swept = false;
+const quitAgain = () => setTimeout(() => app.quit(), 0); // asked while the first quit is still being handled, it would be ignored and Siteline would stay on without a window
 app.on('will-quit', e => {
-  if (swept || !store) return; swept = true;
-  if (prefs.wipeHistory) store.clearHistory(0);
-  if (prefs.wipeCookies) { e.preventDefault(); const s = session.fromPartition(MAIN); Promise.race([Promise.all([s.clearStorageData(), s.clearCache()]), new Promise(r => setTimeout(r, 5000))]).catch(() => {}).finally(() => app.quit()); }
+  leaving = true;
+  if (secret !== null) { e.preventDefault(); clearTimeout(secretT); return void wipeSecret().finally(quitAgain); }
+  if (!swept && store) {
+    swept = true; if (prefs.wipeHistory) { store.clearHistory(0); store.set('recentDownloads', []); }
+    if (prefs.wipeCookies) { e.preventDefault(); const s = session.fromPartition(MAIN); return void Promise.race([Promise.all([s.clearStorageData(), s.clearCache()]), new Promise(r => setTimeout(r, 5000))]).catch(() => {}).finally(quitAgain); }
+  }
+  if (next !== null) app.relaunch({ args: [...process.argv.slice(1).filter(a => !isWeb(a)), ...(next ? [next] : [])] });
 });
 app.on('window-all-closed', () => { vault?.cancel(); app.quit(); });

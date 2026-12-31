@@ -2,7 +2,8 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const { zipSync, strToU8 } = require('fflate');
 // Drives the real browser. The Settings page has its own run, test/settings.js.
 // Screenshots go to shots/ (not committed). A window will open and move by itself for about a minute.
-const { data, shots, home, SLOW, srv, fdmOut, t, start, tools, passed } = require('./harness');
+// Half of it alone: node test/e2e.js 1 (browsing) or 2 (passwords, sync, tabs, updates, restart).
+const { data, shots, home, SLOW, srv, fdmOut, t, start, tools, passed } = require('./harness'), part = process.argv[2];
 (async () => {
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const O = `http://localhost:${srv.address().port}`;
   let app = await start(), ui = await app.firstWindow(); const errs = []; ui.on('pageerror', e => errs.push(e.message)); ui.on('console', m => m.type() === 'error' && !/net::|favicon|status of 404/.test(m.text()) && errs.push(m.text()));
@@ -11,6 +12,7 @@ const { data, shots, home, SLOW, srv, fdmOut, t, start, tools, passed } = requir
   const { title, shot, key, page, go } = tools(() => ({ app, ui }));
 
   await shot('01-first-run');
+  if (part !== '2') {
   await t('the source copy is marked dev', async () => assert(await ui.evaluate(() => document.body.classList.contains('dev'))));
   await t('address parsing', async () => { const r = await ui.evaluate(() => ['example.com', '192.168.1.5:8000/app', 'tide times', 'localhost:3000', 'javascript:alert(1)', 'what is 3.5', 'x.y', 'https://a.b/c'].map(toUrl)); assert.equal(r[0], 'https://example.com'); assert.equal(r[1], 'http://192.168.1.5:8000/app'); assert.match(r[2], /google.*tide%20times/); assert.equal(r[3], 'http://localhost:3000'); assert.match(r[4], /^https:\/\/www.google/); assert.match(r[5], /google/); assert.match(r[6], /google/); assert.equal(r[7], 'https://a.b/c'); });
   await t('type an address and press Enter', async () => { await ui.click('.face'); await ui.fill('#addr', O + '/'); await ui.press('#addr', 'Enter'); await title('Shore notes'); });
@@ -31,6 +33,17 @@ const { data, shots, home, SLOW, srv, fdmOut, t, start, tools, passed } = requir
     await get('/file.bin'); await state('sent'); for (let i = 0; i < 50 && !fs.existsSync(fdmOut); i++) await ui.waitForTimeout(100); assert.equal(fs.readFileSync(fdmOut, 'utf8'), O + '/file.bin');
     fs.rmSync(fdmOut); await get('/members.bin'); await state('completed'); assert(!fs.existsSync(fdmOut));
     await ui.evaluate(() => { S.settings.fdm = false; return saveSet(); }); });
+  await t('the address belongs to the page that is really open, whatever stops the next one', async () => {
+    const ask = u => ui.evaluate(u => go(u), u), still = async why => { await ui.waitForTimeout(700); assert.equal(await ui.evaluate(() => cur().url), O + '/plain', why); assert.equal(await page('location.href'), O + '/plain', why); };
+    await go(O + '/plain', 'Plain'); await ui.mouse.click(500, 400); await page('addEventListener("beforeunload",window.stay=e=>{e.preventDefault();e.returnValue="x"});1');
+    await app.evaluate(({ dialog }) => { global.box = dialog.showMessageBoxSync; dialog.showMessageBoxSync = () => 1; }); await ask('https://bank.example/'); await still('Stay'); assert.doesNotMatch(await ui.innerText('.tabcap.on .face'), /bank/);
+    await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = global.box; }); await page('removeEventListener("beforeunload",window.stay);1');
+    await ask(O + '/204'); await still('an empty answer'); await ask(O + '/hang'); await ui.waitForTimeout(300); await ui.evaluate(() => cur().wv.stop()); await still('stop'); await ui.evaluate(() => { S.settings.fdm = false; return saveSet(); }); await ask(O + '/file.bin'); await still('a file'); });
+  await t('a file opened in a new tab leaves no empty tab behind, and finishes', async () => {
+    const n = await ui.evaluate(() => S.tabs.length); await ui.evaluate(u => newTab(u, { after: S.cur }), O + '/slow.bin'); await ui.waitForFunction(() => S.downloads[0].name === 'slow.bin'); await ui.waitForFunction(n => S.tabs.length === n && /\/plain$/.test(cur().url), n);
+    await ui.evaluate(() => newTab('')); await ui.evaluate(u => go(u), O + '/file.bin'); await ui.waitForFunction(() => !cur().wv && !cur().url); assert(await ui.isVisible('#start')); await ui.evaluate(() => closeTab(S.cur));
+    await ui.evaluate(u => newTab(u), O + '/hang'); await ui.waitForTimeout(400); await ui.evaluate(() => cur().wv.stop()); await ui.waitForSelector('#fail:has-text("This page didn\u2019t open")'); await shot('19-stopped'); await ui.evaluate(() => closeTab(S.cur));
+    await ui.waitForFunction(() => S.downloads.find(d => d.name === 'slow.bin').state === 'completed'); await ui.evaluate(() => { S.settings.fdm = true; return saveSet(); }); });
   await t('ads are blocked and hidden, and can be allowed per site', async () => {
     await go(O + '/ads', 'No ads'); await ui.waitForTimeout(300); const box = () => page('getComputedStyle(document.querySelector(".ad-box")).display'); assert.equal(await box(), 'none'); assert.equal(await page('document.title'), 'No ads');
     assert.equal((await ui.evaluate(() => call('ads', cur().wc))).blocked, 1); await ui.click('[title="Page menu"]'); await ui.waitForSelector('text=1 blocked'); await shot('24-menu-ads'); await ui.click('text=Blocking ads'); await title('ad ran'); assert.equal(await box(), 'block');
@@ -50,6 +63,8 @@ const { data, shots, home, SLOW, srv, fdmOut, t, start, tools, passed } = requir
     assert(b.off < 3, 'text off centre by ' + b.off); assert.equal(b.bare, 0);
     for (const p of [.3, .7, .95]) { await ui.mouse.click(b.x + b.w * p, b.y); await ui.waitForSelector('#addr', { timeout: 2000 }); await ui.keyboard.press('Escape'); await ui.waitForSelector('#addr', { state: 'detached' }); await ui.waitForTimeout(350); }
     await ui.evaluate(() => closeTab(cur().id)); });
+  } else { await go(O + '/two', 'Page two'); await go(O + '/', 'Shore notes'); await key('d', ['control']); await key('d', ['control', 'shift']); await ui.waitForFunction(() => flat(S.lib.local).length === 2); } // what the first half leaves behind
+  if (part !== '1') {
   await t('Bitwarden sign-in with emailed code', async () => { await go(O + '/login', 'Sign in'); await ui.click('[title^="Passwords"]'); await ui.fill('[type=email]', 'me@example.com'); await ui.fill('[type=password]', 'wrong'); await ui.click('#sheet form .btn'); await ui.waitForSelector('.err:not([hidden])'); assert.match(await ui.innerText('.err:not([hidden])'), /^Invalid master password\. Confirm your email/); await ui.fill('[type=password]', 'master'); await shot('06-sign-in'); await ui.click('#sheet form .btn'); await ui.fill('[aria-label="Code from your email"]', '123456'); await ui.click('#sheet form .btn'); await ui.waitForSelector('text=For localhost'); await shot('07-passwords'); });
   await t('fills the login, special characters intact', async () => { await ui.click('#sheet .btn:has-text("Fill")'); await ui.waitForTimeout(300); assert.deepEqual(await page('[...document.querySelectorAll("input")].map(i=>i.value)'), ['robin', 'p@ss"</script>\\1']); });
   await t('refuses to fill another site\u2019s login', async () => { const r = await ui.evaluate(() => kin.call('vault-fill', cur().wc, 'b')); assert.match(r.err, /different site/); });
@@ -85,11 +100,13 @@ const { data, shots, home, SLOW, srv, fdmOut, t, start, tools, passed } = requir
     await set({ state: 'error', error: "Can't reach GitHub." }); await ui.waitForSelector('#sheet .btn:has-text("Try again")');
     await set({ state: 'ready' }); await ui.waitForSelector('#sheet .btn:has-text("Restart now")'); assert(await ui.isHidden('#banner')); await shot('21-update-settings');
     await ui.evaluate(() => { closeSheet(); select(S.tabs[0].id); }); await set({ state: 'current' }); await set({ state: 'ready' }); await ui.waitForSelector('#banner:has-text("Siteline 9.9.9 is ready")'); await shot('22-update-banner');
-    await ui.click('#banner .btn.q'); await set({ state: 'ready' }); await ui.waitForTimeout(200); assert(await ui.isHidden('#banner')); });
+    await ui.click('#banner .btn.q'); await set({ state: 'ready' }); await ui.waitForTimeout(200); assert(await ui.isHidden('#banner'));
+    await app.evaluate(() => { global.siteline.updates.u = { quitAndInstall: (...a) => { global.did = a; } }; }); await ui.evaluate(() => call('restart')); assert.deepEqual(await app.evaluate(() => global.did), [true, true], 'Restart now lets a waiting update install'); await set({ state: 'source' }); });
   await t('hostile webview settings are refused', async () => { const r = await ui.evaluate(() => new Promise(res => { const w = document.createElement('webview'); w.setAttribute('partition', 'evil'); w.setAttribute('src', 'https://example.com'); w.addEventListener('did-attach', () => res('attached')); document.querySelector('#stage').append(w); setTimeout(() => { res('blocked'); w.remove(); }, 900); })); assert.equal(r, 'blocked'); });
   await ui.waitForTimeout(600); const before = await ui.evaluate(() => S.tabs.filter(t => t.url).length); await app.close();
   app = await start(); ui = await app.firstWindow(); await ready();
   await t('tabs and vault state survive a restart', async () => { assert.equal(await ui.evaluate(() => S.tabs.length), before); await ui.waitForFunction(() => S.vault.state === 'locked'); });
+  }
   await app.close(); srv.close();
   await t('no interface errors', async () => assert.deepEqual(errs, []));
   console.log(`e2e: ${passed()} passed; screenshots in ${shots}`);
