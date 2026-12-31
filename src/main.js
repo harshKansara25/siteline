@@ -153,7 +153,7 @@ function context(wc, p) {
   const h = wc.navigationHistory, f = p.editFlags || {}, web = isWeb(p.srcURL) ? p.srcURL : ''; spot = { n: ++spotN, wc, p };
   tell('context', { n: spotN, id: wc.id, own, x: p.x, y: p.y, url: wc.getURL(), back: h.canGoBack(), fwd: h.canGoForward(), sel: sel.slice(0, 1000),
     link: isWeb(p.linkURL) ? { url: p.linkURL, text: (p.linkText || '').trim().slice(0, 200) } : null,
-    image: p.mediaType === 'image' || p.mediaType === 'canvas' ? { url: web, save: p.mediaType === 'image' && !!p.srcURL } : null, media: /^(video|audio)$/.test(p.mediaType) && web ? { kind: p.mediaType, url: web } : null,
+    image: p.mediaType === 'image' || p.mediaType === 'canvas' ? { url: web, save: p.mediaType === 'image' && !!p.srcURL } : null, video: p.mediaType === 'video', media: /^(video|audio)$/.test(p.mediaType) && web ? { kind: p.mediaType, url: web } : null,
     edit: p.isEditable ? { fix: p.misspelledWord ? p.dictionarySuggestions.slice(0, 4) : [], word: p.misspelledWord || '', undo: f.canUndo, redo: f.canRedo, cut: f.canCut, copy: f.canCopy, paste: f.canPaste, all: f.canSelectAll } : null });
 }
 const keepAs = (wc, url) => { if (!url) return; saveAs.add(url); wc.downloadURL(url); };
@@ -199,6 +199,16 @@ function menu(wc, p) {
 }
 /* ---------- how pages look, sleep and are handed over ---------- */
 const typed = new Set(), busy = new Set(), naps = new Map(); let waking = null, napId = 0;
+/* ---------- picture in picture ----------
+   The biggest video, a playing one first, in the page or in a frame of it. The site's own wish not to is respected. */
+const VIDEO = "[...document.querySelectorAll('video')].filter(v=>v.readyState>0&&v.videoWidth&&!v.disablePictureInPicture).sort((a,b)=>(!b.paused-!a.paused)||b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0]";
+const soon = (p, ms) => Promise.race([p.catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
+// Looking for a video must not count as a click for the page. Only the frame that has it gets one, when you ask for the window.
+async function videoFrame(wc) { const l = wc.mainFrame.framesInSubtree, has = await Promise.all(l.map(f => soon(f.executeJavaScript(`!!(document.pictureInPictureElement||${VIDEO})`), 300))); return l[has.indexOf(true)] || null; }
+async function pip(wc) {
+  const f = await videoFrame(wc), r = f && await soon(f.executeJavaScript(`document.pictureInPictureElement?document.exitPictureInPicture().then(()=>'off'):${VIDEO}.requestPictureInPicture().then(()=>'on')`, true), 2000);
+  if (r === 'on') busy.add(wc.id); else if (r === 'off') busy.delete(wc.id); else throw new Error('This video can\u2019t be shown in its own window.');
+}
 /* ---------- unsaved words ----------
    Closing a tab doesn't make Chromium ask, so the page is asked here, the way a browser does. Only pages where something was typed: the others close at once. */
 const UNSAVED = "(()=>{const e=document.createEvent('BeforeUnloadEvent');e.initEvent('beforeunload',false,true);dispatchEvent(e);return e.defaultPrevented||!!e.returnValue})()";
@@ -398,7 +408,7 @@ const api = {
   chrome: ({ symbol }) => { if (process.platform === 'win32') win.setTitleBarOverlay({ color: '#00000000', symbolColor: symbol, height: 52 }); },
   qr: u => QR.toString(u, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), copy: t => clipboard.writeText(String(t)),
   answer: (id, v) => { asks.get(id)?.(v); asks.delete(id); },
-  'may-close': ids => mayClose(ids), print: id => guest(id).print(),
+  'has-video': async id => !!await videoFrame(guest(id)), pip: id => pip(guest(id)), 'may-close': ids => mayClose(ids), print: id => guest(id).print(),
   'menu-open': on => { menuOpen = !!on; },
   'page-act': (n, what, arg) => { if (!spot || spot.n !== n || spot.wc.isDestroyed()) throw new Error('That page has changed. Right-click it again.'); return void ON_PAGE[what]?.(spot.wc, spot.p, arg); },
   'open-window': (id, u) => openWindow(guest(id), u),
