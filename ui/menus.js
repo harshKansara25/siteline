@@ -83,7 +83,7 @@ function tabMenu(e, t) {
   popMenu(e.clientX, e.clientY, [
     [item('plus', 'New tab beside this one', () => { newTab('', { priv: t.priv, after: t.id }); edit(); }), item('dup', 'Duplicate tab', () => duplicate(t)), t.url && !t.priv && item('tack', t.pin ? 'Unpin tab' : 'Pin tab', () => pinTab(t)), t.wv && item(t.muted ? 'sound' : 'mute', t.muted ? 'Unmute tab' : 'Mute tab', () => hush(t))],
     [t.url && item('reload', 'Reload', () => { if (t.wv) t === cur() ? reload() : t.wv.reload(); else select(t.id); }), t.url && item('copy', 'Copy link', () => { call('copy', t.url); toast('Link copied'); }), t.url && !t.priv && item('pin', 'Add to start page', () => pinPage(t))],
-    [item('stop', 'Close tab', () => { if (t.pin) pinTab(t, false); closeTabs(t); }, { key: t.pin ? '' : 'Ctrl+W' }), item('tabs', 'Close other tabs', shut(others), { off: !others.length }), item('fwd', 'Close tabs to the right', shut(after), { off: !after.length })],
+    [item('stop', 'Close tab', async () => { const pin = t.pin; t.pin = false; await closeTabs(t); if (pin && S.tabs.includes(t)) t.pin = pin; }, { key: t.pin ? '' : 'Ctrl+W' }), item('tabs', 'Close other tabs', shut(others), { off: !others.length }), item('fwd', 'Close tabs to the right', shut(after), { off: !after.length })],
     [item('undo', 'Reopen closed tab', CMD.reopen, { key: 'Ctrl+Shift+T', off: !S.closed.length })]]);
 }
 
