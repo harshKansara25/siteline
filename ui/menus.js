@@ -99,7 +99,7 @@ function keptOpen(t) {
 // A tab that makes a sound, or has been silenced, shows it. Press the speaker to switch.
 const loud = t => t.sound || t.muted;
 function hush(t, on = !t.muted) { if (!t.wv || !t.ready) return; t.muted = on; t.wv.setAudioMuted(on); drawBar(); }
-const speaker = t => loud(t) && el('button', { class: 'snd' + (t.muted ? ' off' : ''), title: t.muted ? 'Unmute tab' : 'Mute tab', 'aria-label': t.muted ? 'Unmute tab' : 'Mute tab', onmousedown: e => e.stopPropagation(), onclick: () => hush(t) }, icon(t.muted ? 'mute' : 'sound'));
+const speaker = t => !loud(t) ? '' : el('button', { class: 'snd' + (t.muted ? ' off' : ''), title: t.muted ? 'Unmute tab' : 'Mute tab', 'aria-label': t.muted ? 'Unmute tab' : 'Mute tab', onmousedown: e => e.stopPropagation(), onclick: () => hush(t) }, icon(t.muted ? 'mute' : 'sound'));
 
 /* ---------- bookmarks on the start page ---------- */
 const savePins = async () => { await call('pins', S.pins); if (cur() && !cur().wv) drawStart(); };
