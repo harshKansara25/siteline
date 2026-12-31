@@ -65,11 +65,11 @@ function favourites() {
 }
 
 /* ---------- tabs ---------- */
-function newTab(url, { priv = false, background = false, title = '', lazy = false, after, page, nap } = {}) {
+function newTab(url, { priv = false, background = false, title = '', lazy = false, after, page, nap, pin } = {}) {
   if (priv && !S.tabs.some(t => t.priv)) privN++;
-  const t = { id: ++uid, url: url || '', title: title || '', priv, part: priv ? 'private-' + privN : 'persist:main', zoom: 1, page, nap, from: after, seen: Date.now() };
+  const t = { id: ++uid, url: url || '', title: title || '', priv, part: priv ? 'private-' + privN : 'persist:main', zoom: 1, page, nap, pin, from: after, seen: Date.now() };
   const i = after ? S.tabs.findIndex(x => x.id === after) : -1;
-  i >= 0 ? S.tabs.splice(i + 1, 0, t) : S.tabs.push(t);
+  i >= 0 ? S.tabs.splice(i + 1, 0, t) : S.tabs.push(t); pinnedFirst();
   if (url && !lazy) mount(t);
   if (!background) select(t.id); else { drawBar(); if (!lazy) toast('Opened in a new tab'); }
   saveTabs(); return t;
@@ -138,7 +138,7 @@ const visit = t => { if (!t.priv && !isSource(t.url)) call('visit', t.url, t.tit
 async function snap(t) { if (t?.wv && t.ready && !t.fail && t.id === S.cur) { try { t.thumb = await call('snap', t.wc) || t.thumb; } catch {} } }
 function select(id) { const old = cur(); if (old && old.id !== id && $('#grid').hidden) snap(old); if (old) old.seen = Date.now(); hideFill(); S.cur = id; const t = cur(); if (t && !t.wv && t.url) mount(t); endEdit(); closeFind(); paint(); saveTabs(); setTimeout(retone, 150); }
 // Closing by hand asks first if words would be lost
-async function closeTabs(...l) { const live = l.filter(t => t.wv && t.wc).map(t => t.wc); if (!live.length || await call('may-close', live).catch(() => true)) l.forEach(t => closeTab(t.id)); }
+async function closeTabs(...l) { if (l.length === 1 && l[0].pin) return keptOpen(l[0]); const live = l.filter(t => t.wv && t.wc).map(t => t.wc); if (!live.length || await call('may-close', live).catch(() => true)) l.forEach(t => closeTab(t.id)); }
 function closeTab(id) {
   const i = S.tabs.findIndex(t => t.id === id); if (i < 0) return;
   const [t] = S.tabs.splice(i, 1); t.wv?.remove(); if (t.nap) call('nap-drop', t.nap).catch(() => {});
@@ -147,7 +147,7 @@ function closeTab(id) {
   if (S.cur === id) { const same = S.tabs.filter(x => x.priv === t.priv); const n = S.tabs[i]?.priv === t.priv ? S.tabs[i] : same[same.length - 1] || S.tabs[S.tabs.length - 1]; if (n) { S.cur = null; select(n.id); } else newTab(); }
   saveTabs(); if (!$('#grid').hidden) drawGrid(); else drawBar();
 }
-let st; const saveTabs = () => { clearTimeout(st); st = setTimeout(() => call('tabs', S.tabs.filter(t => !t.priv && t.url).map(t => ({ url: t.url, title: t.title, on: t.id === S.cur }))).catch(() => {}), 400); };
+let st; const saveTabs = () => { clearTimeout(st); st = setTimeout(() => call('tabs', S.tabs.filter(t => !t.priv && t.url).map(t => ({ url: t.url, title: t.title, on: t.id === S.cur, pin: t.pin }))).catch(() => {}), 400); };
 function go(input) {
   const t = cur(), url = toUrl(input); if (!t) return newTab(url);
   t.fail = null; t.url = url; t.page = null;
@@ -184,9 +184,10 @@ function drawBar() {
   const src = isSource(t.url), secure = src || /^https:/.test(t.url), local = /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(t.url);
   const keep = new Map([...box.children].map(c => [+c.dataset.id, c]));
   const nodes = list.map(x => {
-    const c = keep.get(x.id) || el('div', { class: 'tabcap', role: 'tab', draggable: true, oncontextmenu: e => tabMenu(e, x), onmousedown: e => { if (e.button === 1) { e.preventDefault(); closeTabs(x); } else if (e.button === 0 && x.id !== S.cur && !e.target.closest('.cx')) select(x.id); }, ondragstart: e => { dragId = x.id; e.dataTransfer.effectAllowed = 'move'; c.classList.add('drag'); }, ondragend: () => c.classList.remove('drag'), ondragover: e => { e.preventDefault(); if (!dragId || dragId === x.id) return; const a = S.tabs.findIndex(q => q.id === dragId), b = S.tabs.indexOf(x); if (a < 0) return; const r = c.getBoundingClientRect(), right = e.clientX > r.x + r.width / 2; if ((a < b) !== right) return; S.tabs.splice(b, 0, S.tabs.splice(a, 1)[0]); drawBar(); saveTabs(); } });
-    c.dataset.id = x.id; const on = x === t; c.classList.toggle('on', on); c.classList.toggle('nap', !!x.nap); c.setAttribute('aria-selected', on); c.title = on ? '' : (x.title || x.url || 'Start page') + (x.nap ? ' (sleeping)' : '');
-    if (on) c.replaceChildren(ib('stop', 'Close tab (Ctrl+W)', () => closeTabs(t)), el('button', { class: 'face' + (web ? '' : ' ph'), title: web ? t.url : 'Search or enter website (Ctrl+L)', onclick: edit }, web && secure && icon(src ? 'code' : 'lock'), web && !secure && !local && el('span', { class: 'bad', text: 'Not secure' }), !web && icon(t.page ? 'gear' : 'glass'), el('span', { text: web ? (src ? 'Source of ' : '') + hostOf(t.url) : t.page ? 'Settings' : 'Search or enter website', style: 'flex:0 1 auto' })), ...(web ? [speaker(t), t.loading ? ib('reload', 'Stop loading', () => t.wv.stop(), { hot: true }) : ib('reload', 'Reload (Ctrl+R)', reload)].filter(Boolean) : []));
+    const c = keep.get(x.id) || el('div', { class: 'tabcap', role: 'tab', draggable: true, oncontextmenu: e => tabMenu(e, x), onmousedown: e => { if (e.button === 1) { e.preventDefault(); closeTabs(x); } else if (e.button === 0 && x.id !== S.cur && !e.target.closest('.cx')) select(x.id); }, ondragstart: e => { dragId = x.id; e.dataTransfer.effectAllowed = 'move'; c.classList.add('drag'); }, ondragend: () => c.classList.remove('drag'), ondragover: e => { e.preventDefault(); if (!dragId || dragId === x.id) return; const a = S.tabs.findIndex(q => q.id === dragId), b = S.tabs.indexOf(x); if (a < 0 || !!S.tabs[a].pin !== !!x.pin) return; const r = c.getBoundingClientRect(), right = e.clientX > r.x + r.width / 2; if ((a < b) !== right) return; S.tabs.splice(b, 0, S.tabs.splice(a, 1)[0]); drawBar(); saveTabs(); } });
+    c.dataset.id = x.id; const on = x === t; c.classList.toggle('on', on); c.classList.toggle('nap', !!x.nap); c.classList.toggle('pinned', !!x.pin); c.setAttribute('aria-selected', on); c.title = on ? '' : (x.title || x.url || 'Start page') + (x.nap ? ' (sleeping)' : '');
+    if (on) c.replaceChildren(t.pin ? ib('tack', 'Unpin tab', () => pinTab(t)) : ib('stop', 'Close tab (Ctrl+W)', () => closeTabs(t)), el('button', { class: 'face' + (web ? '' : ' ph'), title: web ? t.url : 'Search or enter website (Ctrl+L)', onclick: edit }, web && secure && icon(src ? 'code' : 'lock'), web && !secure && !local && el('span', { class: 'bad', text: 'Not secure' }), !web && icon(t.page ? 'gear' : 'glass'), el('span', { text: web ? (src ? 'Source of ' : '') + hostOf(t.url) : t.page ? 'Settings' : 'Search or enter website', style: 'flex:0 1 auto' })), ...(web ? [speaker(t), t.loading ? ib('reload', 'Stop loading', () => t.wv.stop(), { hot: true }) : ib('reload', 'Reload (Ctrl+R)', reload)].filter(Boolean) : []));
+    else if (x.pin) c.replaceChildren(...[tile(x.url, x.title, true), speaker(x)].filter(Boolean));
     else c.replaceChildren(x.url ? tile(x.url, x.title, true) : icon(x.page ? 'gear' : 'star'), el('span', { text: x.title || hostOf(x.url) || 'Start page' }), speaker(x), el('button', { class: 'cx', title: 'Close tab', 'aria-label': 'Close tab', onclick: () => closeTabs(x) }, icon('stop')));
     return c;
   });
@@ -265,7 +266,7 @@ function toggleSide() { const s = $('#side'); s.hidden = !s.hidden; S.settings.s
 function drawGrid() {
   const p = S.gridPriv, l = S.tabs.filter(t => t.priv === p), g = $('#grid'); flags(); strip();
   const pickTab = id => { S.cur = null; select(id); closeGrid(); };
-  g.replaceChildren(l.length ? el('div', { class: 'cards' }, l.map((t, i) => { const c = el('div', { class: 'tab' + (t.id === S.cur ? ' on' : ''), oncontextmenu: e => tabMenu(e, t), style: `animation-delay:${Math.min(i * 25, 200)}ms` }, el('div', { class: 'shotbox' }, el('button', { class: 'shot', 'aria-label': t.title || 'Start page', onclick: () => pickTab(t.id) }, t.url ? tile(t.url, t.title) : icon(t.page ? 'gear' : 'star'), t.thumb && el('img', { class: 'th', src: t.thumb, alt: '' })), el('button', { class: 'tabx', title: 'Close tab', 'aria-label': 'Close tab', onclick: () => closeTabs(t) }, icon('stop'))), el('div', { class: 'cap2' }, el('span', { text: t.title || hostOf(t.url) || 'Start page' }))); return c; }))
+  g.replaceChildren(l.length ? el('div', { class: 'cards' }, l.map((t, i) => { const c = el('div', { class: 'tab' + (t.id === S.cur ? ' on' : ''), oncontextmenu: e => tabMenu(e, t), style: `animation-delay:${Math.min(i * 25, 200)}ms` }, el('div', { class: 'shotbox' }, el('button', { class: 'shot', 'aria-label': t.title || 'Start page', onclick: () => pickTab(t.id) }, t.url ? tile(t.url, t.title) : icon(t.page ? 'gear' : 'star'), t.thumb && el('img', { class: 'th', src: t.thumb, alt: '' })), el('button', { class: 'tabx', title: 'Close tab', 'aria-label': 'Close tab', onclick: () => closeTabs(t) }, icon('stop'))), el('div', { class: 'cap2' }, t.pin && icon('tack'), el('span', { text: t.title || hostOf(t.url) || 'Start page' }))); return c; }))
     : el('div', { class: 'empty', style: 'padding-top:20vh' }, el('b', { text: p ? 'No private tabs' : 'No tabs open' }), p ? 'Pages you open here aren\u2019t saved in history.' : 'Press + to open one.'),
   el('div', { class: 'gridbar' }, el('button', { class: 'round glass', title: 'New tab', 'aria-label': 'New tab', onclick: () => { $('#grid').hidden = true; newTab('', { priv: p }); } }, icon('plus')), el('div', { class: 'seg glass' }, el('button', { class: p ? 'on' : '', text: 'Private', onclick: () => { S.gridPriv = true; drawGrid(); } }), el('button', { class: p ? '' : 'on', text: plural(S.tabs.filter(t => !t.priv).length, 'Tab'), onclick: () => { S.gridPriv = false; drawGrid(); } })), el('button', { class: 'btn', style: 'height:50px;border-radius:25px;padding:0 24px', text: 'Done', onclick: () => { const x = l.find(t => t.id === S.cur) || l[l.length - 1]; if (x) pickTab(x.id); else { $('#grid').hidden = true; newTab('', { priv: p }); } } })));
   reglass();
@@ -526,8 +527,9 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { pai
 (async () => {
   const b = await call('boot'); SITES.find(x => x.key === 'amz').url = `https://www.amazon.${AMAZON[b.country] || 'com'}/s?k=%s`; Object.assign(S, { pins: b.pins, lang: b.lang, downloads: b.downloads, lib: b.library, icons: b.icons, frequent: b.frequent, vault: b.vault, settings: b.settings, sync: b.sync, updates: b.updates, dev: b.dev, fdm: b.fdm, zooms: b.zooms, browser: b.browser }); await applyLook();
   document.body.classList.toggle('dev', b.dev); if (b.updatedTo) toast(`Updated to ${b.updatedTo}`);
-  const how = b.resume ? 'last' : S.settings.startup || 'last', tabs = how === 'last' ? b.tabs : how === 'pages' ? (S.settings.startPages || []).map((url, i) => ({ url, on: !i })) : []; if (how !== 'last') S.closed = b.tabs.slice(-20);
-  let on; for (const t of tabs) { const n = newTab(t.url, { title: t.title, background: true, lazy: true }); if (t.on) on = n.id; }
+  const how = b.resume ? 'last' : S.settings.startup || 'last', tabs = how === 'last' ? b.tabs : how === 'pages' ? (S.settings.startPages || []).map((url, i) => ({ url, on: !i })) : []; if (how !== 'last') S.closed = b.tabs.filter(t => !t.pin).slice(-20);
+  if (how !== 'last') tabs.unshift(...b.tabs.filter(t => t.pin).map(t => ({ ...t, on: false }))); // pinned ones always come back
+  let on; for (const t of tabs) { const n = newTab(t.url, { title: t.title, background: true, lazy: true, pin: t.pin }); if (t.on) on = n.id; }
   if (on) select(on); else newTab();
   if (S.settings.side) openLibrary('bookmarks');
   window.__ready = true;

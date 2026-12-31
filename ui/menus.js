@@ -1,5 +1,5 @@
 'use strict';
-const MORE = { sound: 'M11.500 5L7 9H3.500v6H7l4.500 4zM15.200 9.200a4 4 0 0 1 0 5.600M17.900 6.500a7.800 7.800 0 0 1 0 11', mute: 'M11.500 5L7 9H3.500v6H7l4.500 4zM15.500 9.500l5 5M20.500 9.500l-5 5', // icons, added to the ones in ui.js
+const MORE = { tack: 'M9 3.500h6l-.900 5.700 3.400 3.300v1.500h-11v-1.500l3.400-3.300zM12 14v6.500', sound: 'M11.500 5L7 9H3.500v6H7l4.500 4zM15.200 9.200a4 4 0 0 1 0 5.600M17.900 6.500a7.800 7.800 0 0 1 0 11', mute: 'M11.500 5L7 9H3.500v6H7l4.500 4zM15.500 9.500l5 5M20.500 9.500l-5 5', // icons, added to the ones in ui.js
   win: 'M4 6.500A1.500 1.500 0 0 1 5.500 5h13A1.500 1.500 0 0 1 20 6.500v11a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 17.500zM4 9h16', dup: 'M8.500 8.500h11v11h-11zM15.500 8.500v-4h-11v11h4M14 11.500v5M11.500 14h5', cut: 'M7 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM17 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM8.500 15L16 4M15.500 15L8 4',
   undo: 'M8.500 5L4.500 9l4 4M4.500 9H14a5 5 0 0 1 0 10H9', redo: 'M15.500 5l4 4-4 4M19.500 9H10a5 5 0 0 0 0 10h5', paste: 'M9 5H6.500v15h11V5H15M9 3.500h6v3.500H9z', all: 'M5 5h14v14H5zM9 9h6v6H9z', word: 'M4 17L8 6l4 11M5.300 13.500h5.400M14 16l2.500 2.500L21 13',
   qr: 'M4.500 4.500h5.500v5.500H4.500zM14 4.500h5.500v5.500H14zM4.500 14h5.500v5.500H4.500zM14 14h2v2h-2zM17.500 17.500h2v2h-2zM17.500 14h2M14 19.500h1', code: 'M8.500 7L3.500 12l5 5M15.500 7l5 5-5 5', lang: 'M4 6h9M8.500 4v2M11 6c-.500 4-3 7-6.500 8.500M6 9c1 2.500 3 4.500 5.500 5.500M12 20l4-10 4 10M13.500 16.500h5', wrench: 'M14.500 6.500a4 4 0 0 0-5 5L4 17l3 3 5.500-5.500a4 4 0 0 0 5-5l-2.500 2.500-2.500-.500-.500-2.500z',
@@ -78,12 +78,21 @@ async function duplicate(t = cur()) {
 }
 function tabMenu(e, t) {
   if (e.target.tagName === 'INPUT') return; e.preventDefault(); // the address box has the editing menu
-  const l = S.tabs.filter(x => x.priv === t.priv), i = l.indexOf(t), after = l.slice(i + 1), others = l.filter(x => x !== t), shut = a => () => { if (!a.includes(t) && S.cur !== t.id) select(t.id); closeTabs(...a); };
+  const l = S.tabs.filter(x => x.priv === t.priv), i = l.indexOf(t), after = l.slice(i + 1).filter(x => !x.pin), others = l.filter(x => x !== t && !x.pin), shut = a => () => { if (!a.includes(t) && S.cur !== t.id) select(t.id); closeTabs(...a); };
   popMenu(e.clientX, e.clientY, [
-    [item('plus', 'New tab beside this one', () => { newTab('', { priv: t.priv, after: t.id }); edit(); }), item('dup', 'Duplicate tab', () => duplicate(t)), t.wv && item(t.muted ? 'sound' : 'mute', t.muted ? 'Unmute tab' : 'Mute tab', () => hush(t))],
+    [item('plus', 'New tab beside this one', () => { newTab('', { priv: t.priv, after: t.id }); edit(); }), item('dup', 'Duplicate tab', () => duplicate(t)), t.url && !t.priv && item('tack', t.pin ? 'Unpin tab' : 'Pin tab', () => pinTab(t)), t.wv && item(t.muted ? 'sound' : 'mute', t.muted ? 'Unmute tab' : 'Mute tab', () => hush(t))],
     [t.url && item('reload', 'Reload', () => { if (t.wv) t === cur() ? reload() : t.wv.reload(); else select(t.id); }), t.url && item('copy', 'Copy link', () => { call('copy', t.url); toast('Link copied'); }), t.url && !t.priv && item('pin', 'Add to start page', () => pinPage(t))],
-    [item('stop', 'Close tab', () => closeTabs(t), { key: 'Ctrl+W' }), item('tabs', 'Close other tabs', shut(others), { off: !others.length }), item('fwd', 'Close tabs to the right', shut(after), { off: !after.length })],
+    [item('stop', 'Close tab', () => { if (t.pin) pinTab(t, false); closeTabs(t); }, { key: t.pin ? '' : 'Ctrl+W' }), item('tabs', 'Close other tabs', shut(others), { off: !others.length }), item('fwd', 'Close tabs to the right', shut(after), { off: !after.length })],
     [item('undo', 'Reopen closed tab', CMD.reopen, { key: 'Ctrl+Shift+T', off: !S.closed.length })]]);
+}
+
+/* ---------- pinned tabs ---------- */
+// A pinned tab is only its icon, stands at the left, comes back after every start and isn't closed by accident.
+const pinnedFirst = () => S.tabs.sort((a, b) => !!b.pin - !!a.pin);
+function pinTab(t, on = !t.pin) { t.pin = on; pinnedFirst(); drawBar(); saveTabs(); if (!$('#grid').hidden) drawGrid(); }
+function keptOpen(t) {
+  toast('Pinned tabs stay open. Right-click one to unpin or close it.'); if (t.id !== S.cur) return;
+  const other = S.tabs.filter(x => !x.pin && x.priv === t.priv).sort((a, b) => b.seen - a.seen)[0]; if (other) select(other.id); else newTab('', { priv: t.priv });
 }
 
 /* ---------- sound ---------- */
