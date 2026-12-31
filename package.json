@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "node tools/dev.js",
     "start": "electron .",
-    "test": "node test/unit.js && node test/e2e.js && node test/settings.js && node test/menus.js && node test/passwords.js",
+    "test": "node test/unit.js && node test/e2e.js && node test/settings.js && node test/menus.js && node test/extras.js && node test/passwords.js",
     "icon": "electron tools/icon.js",
     "engine": "node tools/engine.js",
     "dist": "electron-builder --win --publish never",

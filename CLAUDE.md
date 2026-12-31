@@ -7,7 +7,7 @@ A personal Chromium browser for Windows, built on Electron. Two ideas drive it: 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Run from source. Saving in `ui/` reloads the window, saving in `src/` restarts the app. Ctrl+Alt+I inspects Siteline's own interface. |
-| `npm test` | Unit tests, then about 115 end-to-end checks in the real browser. Screenshots land in `shots/`: look at them after any visual change. To save time run the parts side by side: `node test/e2e.js 1` and `2`, `node test/settings.js 1`, `2` and `3`, `node test/menus.js 1`, `2` and `3`, `node test/passwords.js`. Only part 2 of the menu tests touches the real clipboard, and it puts back what was there. |
+| `npm test` | Unit tests, then about 125 end-to-end checks in the real browser. Screenshots land in `shots/`: look at them after any visual change. To save time run the parts side by side: `node test/e2e.js 1` and `2`, `node test/settings.js 1`, `2` and `3`, `node test/menus.js 1`, `2` and `3`, `node test/extras.js`, `node test/passwords.js`. Only part 2 of the menu tests touches the real clipboard, and it puts back what was there. |
 | `npm run ship` | Test, raise the version, commit, tag, push. GitHub builds the installer and installed copies update themselves. For a bigger step: `npm version minor`. |
 | `npm run dist` | Build the installer here, into `dist/`, without publishing. |
 | `gh workflow run release.yml` | Practice run: GitHub tests and builds, and publishes nothing. |
@@ -18,7 +18,7 @@ Three copies never share data: the installed app uses `%APPDATA%\Siteline`, sour
 
 ## Where things are
 
-- `src/main.js` window, tabs' permissions and popups, downloads, closing and starting again, and `api`: every call the interface can make. Right-click menus: `context()` remembers what was clicked, the interface draws the menu and only names a choice, `ON_PAGE` carries it out
+- `src/main.js` window, tabs' permissions and popups, downloads, closing and starting again, picture in picture, and `api`: every call the interface can make. Right-click menus: `context()` remembers what was clicked, the interface draws the menu and only names a choice, `ON_PAGE` carries it out
 - `src/profile.js` picks the data folder; copies data over from Kinara, the old name
 - `src/updates.js` self-updating; log in `%APPDATA%\Siteline\updates.log`
 - `src/vault.js` runs the official Bitwarden CLI; `matches()` and `forFill()` decide which site a login may go to
@@ -30,11 +30,12 @@ Three copies never share data: the installed app uses `%APPDATA%\Siteline`, sour
 - `build/installer.nsh` registers Siteline as a browser with Windows
 - `src/safari.js` reads and writes Safari's export format
 - `src/store.js` SQLite storage
-- `src/preload-page.js` the only code that runs beside web pages; it reports which sign-in box was clicked, and the list of logins is drawn in `ui/ui.js`, out of the page's reach
+- `src/reader.js` Reader: finds a page's article and draws it inside that page, in a script world of its own
+- `src/preload-page.js` the only code that runs beside every web page; it reports which sign-in box was clicked, and the list of logins is drawn in `ui/ui.js`, out of the page's reach
 - `ui/settings.js` Settings, as a panel on the right (the default) or a full page: one function per section in `PAGES`, shared by both, so a new setting shows up in each. Values live in `S.settings`; what only the main process knows comes from `settings-info`
 - `flags.json` in the profile holds the two settings Chromium needs before it starts (graphics, third-party cookies)
 - `ui/glass.js` the glass: `shape()` bends the page along a panel's rim, `FROST` is how milky each strength is
-- `ui/menus.js` right-click menus, page source, start page tiles, the downloads button with its panel and animation. It loads before `ui.js`, so nothing in it may use `ui.js` while loading
+- `ui/menus.js` right-click menus, page source, start page tiles, pinned tabs, the speaker on tabs with sound, the downloads button with its panel and animation. It loads before `ui.js`, so nothing in it may use `ui.js` while loading
 - `ui/ui.js` the rest of the interface, plain JavaScript
 - `.github/workflows/` `release.yml` builds on a version tag, `engine.yml` updates Chromium every week
 
@@ -59,6 +60,8 @@ This browser holds passwords and updates itself. Don't loosen any of these to ma
 - Glass is for things that float over a page. The top row never covers the page. Safari on the iPhone is the reference for how it looks. `tone()` in `ui.js` makes a panel light or dark by what is behind it; `deep` keeps a dark panel readable over a light page. Menus have no title and no boxes, only groups with a line between them, and are as wide as their words. Customise has three strengths: Clear, Regular, Frosted.
 - While a page is in full screen, only a modal `<dialog>` can be clicked, so the right-click menu is one then.
 - A new shortcut goes into `PAGE_FIRST` if sites use the key too: it works through a menu bar that is never shown, so the page gets the key first. Only tabs, the address field, zoom and passwords are in `KEYS`, where Siteline comes first.
+- Closing a tab, a window or Siteline by hand asks first when the page would lose unsaved words (`mayClose()`, `closeTabs()`). Code that closes tabs for the person goes through `closeTabs()`.
+- Whatever the page menu asks a page first is given 300 ms, so a page that hangs can't hold the menu up.
 - Fix the cause when a test fails; don't relax the test.
 
 ## Not done yet
