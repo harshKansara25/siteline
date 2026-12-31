@@ -33,7 +33,7 @@ body.flow .cap,body.flow .tabcap{backdrop-filter:blur(14px) saturate(1.6)}
 #tabs>.tabcap.on:only-child{margin:0 auto}
 .tabcap.drag{opacity:.5}
 .face{flex:1;min-width:0;height:32px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:550}
-.face span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.face .ti{opacity:.6;font-weight:400;flex:0 1 auto}.face svg{width:13px;height:13px;flex:none;stroke-width:2.2;opacity:.6}.face .bad{color:var(--coral);font-size:12.5px;font-weight:650;flex:none}.face.ph{opacity:.65;font-weight:450}
+.face span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.face .ti{opacity:.6;font-weight:400;flex:0 1 auto}.face svg{width:13px;height:13px;flex:none;stroke-width:2.2;opacity:.6}.face .bad{color:var(--coral);font-size:12.5px;font-weight:650;flex:none}.face.ph{opacity:.65;font-weight:450;padding-right:41px}/* no Reload here: the same room, so the text stays centred */
 body.edit .tabcap.on{flex-grow:6;max-width:720px;--w:var(--barwell,#fff)}
 #addr{flex:1;min-width:0;height:34px;border:0;outline:0;background:none;padding:0 14px;user-select:text}
 #progress{position:absolute;left:0;right:0;bottom:-1px;height:2px;pointer-events:none;opacity:0;transition:opacity .3s}#progress.on{opacity:1}
