@@ -92,7 +92,7 @@ function mount(t) {
   on('render-process-gone', () => { t.fail = { code: 0, name: 'CRASHED', url: t.url }; if (me()) paint(); });
   on('close', () => closeTab(t.id)); on('focus', () => comeOver(t));
   on('found-in-page', e => { $('#findn').textContent = e.result.matches ? `${e.result.activeMatchOrdinal} of ${e.result.matches}` : 'No matches'; });
-  on('enter-html-full-screen', () => { document.body.classList.add('fs'); w.classList.add('full'); }); on('leave-html-full-screen', () => { document.body.classList.remove('fs'); w.classList.remove('full'); });
+  on('enter-html-full-screen', () => { document.body.classList.add('fs'); t.pane.classList.add('full'); }); on('leave-html-full-screen', () => { document.body.classList.remove('fs'); t.pane.classList.remove('full'); });
   on('ipc-message', e => {
     const d = e.args[0];
     if (e.channel === 'bg') { t.bg = d; if (me()) strip(); }
@@ -103,7 +103,7 @@ function mount(t) {
     if (e.channel === 'tap') comeOver(t);
     if (e.channel === 'tap' && me()) { if (floating) hideFill(); if (document.body.classList.contains('edit')) endEdit(); }
   });
-  $('#stage').append(w);
+  frame(t);
 }
 // The address always belongs to the page that is really open. The one you asked for may never be reached: you chose to stay, pressed stop, or it was a file or an empty answer.
 const ofGuest = (t, f) => { try { return t.wv[f](); } catch { return ''; } };
@@ -114,7 +114,7 @@ function trueUrl(t) {
     if (!S.tabs.includes(t) || !t.wv || t.loading || t.fail || ofGuest(t, 'getURL')) return; const on = t.id === S.cur;
     if (!t.file) { t.fail = { code: -3, name: 'ERR_ABORTED', url: t.url }; if (on) paint(); return; }
     t.url = ''; // it was a file, which is among the downloads now, so the empty tab goes
-    if (t.typed) { t.wv.remove(); Object.assign(t, { wv: null, wc: null, ready: false, file: false, typed: false, title: '' }); if (on) paint(); return saveTabs(); }
+    if (t.typed) { t.pane.remove(); Object.assign(t, { wv: null, pane: null, wc: null, ready: false, file: false, typed: false, title: '' }); if (on) paint(); return saveTabs(); }
     if (on && S.tabs.some(x => x.id === t.from)) select(t.from); closeTab(t.id);
   }, 300);
 }
@@ -135,7 +135,7 @@ async function sleepTabs(now = Date.now()) {
     if (t.id === S.cur || t === beside(cur()) || !t.wv || !t.ready || t.priv || t.loading || t.fail || now - t.seen < wait || (S.settings.awake || []).includes(hostOf(t.url))) continue;
     const nap = await call('nap', t.wc).catch(() => null); if (!nap) continue;
     if (t.id === S.cur || t === beside(cur()) || !S.tabs.includes(t)) { call('nap-drop', nap).catch(() => {}); continue; }
-    t.wv.remove(); Object.assign(t, { wv: null, wc: null, ready: false, nap });
+    t.pane.remove(); Object.assign(t, { wv: null, pane: null, wc: null, ready: false, nap });
   }
   drawBar();
 }
@@ -147,7 +147,7 @@ function select(id) { const old = cur(); if (old && old.id !== id && $('#grid').
 async function closeTabs(...l) { if (l.length === 1 && l[0].pin) return keptOpen(l[0]); const live = l.filter(t => t.wv && t.wc).map(t => t.wc); if (!live.length || await call('may-close', live).catch(() => true)) l.forEach(t => closeTab(t.id)); }
 function closeTab(id) {
   const i = S.tabs.findIndex(t => t.id === id); if (i < 0) return;
-  const m = mate(S.tabs[i]), [t] = S.tabs.splice(i, 1); t.wv?.remove(); if (m) m.mate = null; if (t.nap) call('nap-drop', t.nap).catch(() => {});
+  const m = mate(S.tabs[i]), [t] = S.tabs.splice(i, 1); t.pane?.remove(); if (m) m.mate = null; if (t.nap) call('nap-drop', t.nap).catch(() => {});
   if (t.url && !t.priv) S.closed.push({ url: t.url, title: t.title });
   if (t.priv && !S.tabs.some(x => x.priv)) S.privZooms = {}, call('end-private', t.part).catch(() => {});
   if (S.cur === id) { const same = S.tabs.filter(x => x.priv === t.priv); const n = m || S.tabs[i]?.priv === t.priv ? m || S.tabs[i] : same[same.length - 1] || S.tabs[S.tabs.length - 1]; if (n) { S.cur = null; select(n.id); } else newTab(); } else if (m) lay();

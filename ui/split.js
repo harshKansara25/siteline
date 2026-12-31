@@ -20,7 +20,7 @@ const splitLink = (t, url) => split(t, newTab(url, { priv: t.priv, after: t.id, 
 function lay() {
   const t = cur(), m = beside(t), first = m && (S.tabs.indexOf(t) < S.tabs.indexOf(m) ? t : m), side = (n, x) => { n.classList.toggle('l', !!m && x === first); n.classList.toggle('r', !!m && (x === t || x === m) && x !== first); };
   $('#stage').classList.toggle('split', !!m); $('#stage').style.setProperty('--cut', (S.settings.cut || 50) + '%'); side($('#fail'), t);
-  for (const x of S.tabs) if (x.wv) { x.wv.classList.toggle('on', (x === t && !x.fail) || x === m); x.wv.classList.toggle('me', !!m && x === t); side(x.wv, x); }
+  for (const x of S.tabs) if (x.wv) { x.pane.classList.toggle('on', (x === t && !x.fail) || x === m); x.pane.classList.toggle('me', !!m && x === t); side(x.pane, x); }
 }
 // Pressing or tabbing into the other page makes it the one the top row is about.
 function comeOver(t) { if (t.id !== S.cur && beside(cur()) === t) { closeFind(); select(t.id); } }

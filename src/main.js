@@ -432,6 +432,11 @@ const api = {
   'copy-link': (u, cut) => { const was = String(u), now = cut ? clean(was) : was; clipboard.writeText(now); return now !== was; },
   answer: (id, v) => { asks.get(id)?.(v); asks.delete(id); },
   'has-video': async id => !!await videoFrame(guest(id)), pip: id => pip(guest(id)), 'may-close': ids => mayClose(ids), 'has-reader': id => reader(guest(id), READER.CHECK, 300), reader: async id => { const r = await reader(guest(id), READER.TOGGLE, 4000); if (!r) throw new Error('There\u2019s no article to show on this page.'); return r; }, print: id => guest(id).print(),
+  // Is this sideways movement made by fingers? They send many times what a mouse wheel does. Shift with the wheel, or a wheel pushed to the side, must not leave the page. null: the page doesn't want it, as it can say in Chrome too.
+  fingers: async id => {
+    const wc = guest(id), at = [], ok = await new Promise(done => { const end = v => { clearTimeout(late); wc.off('input-event', hear); done(v); }, hear = (_e, i) => { if (i.type !== 'mouseWheel') return; if (i.modifiers.includes('shift')) return end(false); at.push(performance.now()); if (at.length > 4 && at.at(-1) - at.at(-5) < 100) end(true); }, late = setTimeout(end, 250, false); wc.on('input-event', hear); });
+    const no = ok && await Promise.race([wc.executeJavaScriptInIsolatedWorld(990, [{ code: '[document.documentElement, document.body].some(e => e && getComputedStyle(e).overscrollBehaviorX !== "auto")' }]), new Promise(r => setTimeout(r, 150, false))]).catch(() => false); return no ? null : ok;
+  },
   'menu-open': on => { menuOpen = !!on; },
   'page-act': (n, what, arg) => { if (!spot || spot.n !== n || spot.wc.isDestroyed()) throw new Error('That page has changed. Right-click it again.'); return void ON_PAGE[what]?.(spot.wc, spot.p, arg); },
   'open-window': (id, u) => openWindow(guest(id), u),
