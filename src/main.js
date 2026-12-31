@@ -11,6 +11,7 @@ const Updates = require('./updates');
 const { Adblock } = require('./adblock');
 const { QUIET, LABEL, kinds, settle, split } = require('./permissions');
 const { browser, openThere, refusedByGoogle } = require('./handoff');
+const READER = require('./reader');
 
 const DEV = !app.isPackaged && process.argv.includes('--dev'); // npm run dev
 if (app.isPackaged) app.setAppUserModelId('io.github.harshkansara25.siteline'); // same as appId in package.json
@@ -124,9 +125,9 @@ const KEYS = {
 // These reach Siteline only when the page has no use for them: Ctrl+S saves in a web app, Ctrl+H finds and replaces in a document, Ctrl+R fills to the right in a sheet.
 // A menu bar's shortcuts work that way, so there is one, never shown. Tabs, the address field and passwords stay above: a page must not be able to show something of its own in their place.
 const PAGE_FIRST = {
-  's': 'save-as', 'u': 'source', 'r': 'reload', 'f': 'find', 'd': 'bookmark', 'h': 'history', 'j': 'downloads', 'p': 'print', 'shift+b': 'bookmarks', 'shift+r': 'hard-reload', 'shift+e': 'tabs', 'shift+d': 'reading'
+  's': 'save-as', 'u': 'source', 'r': 'reload', 'f': 'find', 'd': 'bookmark', 'h': 'history', 'j': 'downloads', 'p': 'print', 'shift+b': 'bookmarks', 'shift+r': 'hard-reload', 'shift+e': 'tabs', 'shift+d': 'reading', 'f9': 'reader'
 };
-const AFTER_PAGE = () => Menu.buildFromTemplate([{ label: 'Page', submenu: Object.entries(PAGE_FIRST).map(([k, cmd]) => ({ label: cmd, accelerator: 'Ctrl+' + k, click: () => tell('cmd', cmd) })) }]);
+const AFTER_PAGE = () => Menu.buildFromTemplate([{ label: 'Page', submenu: Object.entries(PAGE_FIRST).map(([k, cmd]) => ({ label: cmd, accelerator: (k === 'f9' ? '' : 'Ctrl+') + k, click: () => tell('cmd', cmd) })) }]);
 function keys(wc, own) { // own: Siteline's interface, where no page comes first
   wc.on('before-input-event', (e, i) => {
     if (i.type !== 'keyDown') return;
@@ -139,7 +140,7 @@ function keys(wc, own) { // own: Siteline's interface, where no page comes first
     const k = i.key.toLowerCase(); let cmd;
     if (i.control && !i.alt) { const c = (i.shift && k !== '+' ? 'shift+' : '') + k; cmd = /^[1-9]$/.test(k) ? 'tab-' + k : KEYS[c] || (own && PAGE_FIRST[c]); }
     else if (i.alt && !i.control) cmd = { arrowleft: 'back', arrowright: 'forward', home: 'home' }[k];
-    else if (!i.control && !i.alt) cmd = { f5: 'reload', f12: 'devtools', f11: 'fullscreen' }[k];
+    else if (!i.control && !i.alt) cmd = { f5: 'reload', f12: 'devtools', f11: 'fullscreen', f9: own && 'reader' }[k];
     if (DEV && i.control && i.alt && k === 'i') { e.preventDefault(); return win.webContents.openDevTools({ mode: 'detach' }); } // inspect Siteline's own interface
     if (cmd === 'fullscreen') { e.preventDefault(); return win.setFullScreen(!win.isFullScreen()); }
     if (cmd) { e.preventDefault(); tell('cmd', cmd); }
@@ -209,6 +210,8 @@ async function pip(wc) {
   const f = await videoFrame(wc), r = f && await soon(f.executeJavaScript(`document.pictureInPictureElement?document.exitPictureInPicture().then(()=>'off'):${VIDEO}.requestPictureInPicture().then(()=>'on')`, true), 2000);
   if (r === 'on') busy.add(wc.id); else if (r === 'off') busy.delete(wc.id); else throw new Error('This video can\u2019t be shown in its own window.');
 }
+// Reader runs in a world of its own (see src/reader.js), so a page's scripts can't change what it does.
+const reader = (wc, code, ms) => soon(wc.executeJavaScriptInIsolatedWorld(1201, [{ code }]), ms);
 /* ---------- unsaved words ----------
    Closing a tab doesn't make Chromium ask, so the page is asked here, the way a browser does. Only pages where something was typed: the others close at once. */
 const UNSAVED = "(()=>{const e=document.createEvent('BeforeUnloadEvent');e.initEvent('beforeunload',false,true);dispatchEvent(e);return e.defaultPrevented||!!e.returnValue})()";
@@ -408,7 +411,7 @@ const api = {
   chrome: ({ symbol }) => { if (process.platform === 'win32') win.setTitleBarOverlay({ color: '#00000000', symbolColor: symbol, height: 52 }); },
   qr: u => QR.toString(u, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), copy: t => clipboard.writeText(String(t)),
   answer: (id, v) => { asks.get(id)?.(v); asks.delete(id); },
-  'has-video': async id => !!await videoFrame(guest(id)), pip: id => pip(guest(id)), 'may-close': ids => mayClose(ids), print: id => guest(id).print(),
+  'has-video': async id => !!await videoFrame(guest(id)), pip: id => pip(guest(id)), 'may-close': ids => mayClose(ids), 'has-reader': id => reader(guest(id), READER.CHECK, 300), reader: async id => { const r = await reader(guest(id), READER.TOGGLE, 4000); if (!r) throw new Error('There\u2019s no article to show on this page.'); return r; }, print: id => guest(id).print(),
   'menu-open': on => { menuOpen = !!on; },
   'page-act': (n, what, arg) => { if (!spot || spot.n !== n || spot.wc.isDestroyed()) throw new Error('That page has changed. Right-click it again.'); return void ON_PAGE[what]?.(spot.wc, spot.p, arg); },
   'open-window': (id, u) => openWindow(guest(id), u),
