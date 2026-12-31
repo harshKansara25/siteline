@@ -14,7 +14,18 @@ const { data, SLOW, srv, t, start, tools, passed } = require('./harness');
     assert.equal(await page('document.body.dataset.keys'), 'fhdrjpE'); assert.deepEqual(await ui.evaluate(() => ['#find', '#side', '#grid'].map(q => document.querySelector(q).hidden).concat(flat(S.lib.local).length)), [true, true, true, 0]);
     await press('l', ['control', 'shift']); await ui.waitForFunction(() => /^(vault|login)$/.test(S.sheet)); await ui.evaluate(() => closeSheet()); assert.equal(await page('document.body.dataset.keys'), 'fhdrjpE', 'Passwords is always Siteline\u2019s');
     await go(O + '/plain', 'Plain'); await strike('f', ['control'], () => ui.isVisible('#find')); await ui.evaluate(() => closeFind()); await strike('b', ['control', 'shift'], () => ui.isVisible('#side')); await ui.evaluate(() => toggleSide()); });
+  // What Siteline asks about unsaved words, and the answer it gets
+  const answer = n => app.evaluate(({ dialog }, n) => { global.asked = []; dialog.showMessageBoxSync = (_w, o) => { global.asked.push(o.message); return n; }; }, n), [CLOSE, KEEP] = [0, 1], asked = () => app.evaluate(() => global.asked), draft = async () => { await go(O + '/draft', 'Draft'); await press('a'); await page('document.getElementById("a").value="tide"'); };
+  await t('closing a tab asks about unsaved words, and only then', async () => {
+    const n = await ui.evaluate(() => S.tabs.length), shut = () => ui.click('.tabcap.on [title^="Close tab"]'), count = () => ui.evaluate(() => S.tabs.length); await answer(KEEP);
+    await ui.evaluate(() => newTab('')); await draft(); await shut(); await ui.waitForTimeout(400); assert.deepEqual(await asked(), ['Close \u201cDraft\u201d?']); assert.equal(await count(), n + 1); assert.equal(await page('document.getElementById("a").value'), 'tide');
+    await answer(CLOSE); await shut(); await ui.waitForFunction(n => S.tabs.length === n, n); assert.equal((await asked()).length, 1);
+    await answer(KEEP); await ui.evaluate(() => newTab('')); await go(O + '/draft', 'Draft'); await press('a'); await shut(); await ui.waitForFunction(n => S.tabs.length === n, n); assert.deepEqual(await asked(), [], 'typed, but the page has nothing to lose'); });
   // more
   await t('no interface errors', async () => assert.deepEqual(errs, []));
+  await t('closing Siteline asks about unsaved words too', async () => {
+    const shut = () => app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); }).catch(() => {}); await draft(); await answer(KEEP); await shut(); await ui.waitForTimeout(700); assert.deepEqual(await asked(), ['Close \u201cDraft\u201d?']); assert(!ui.isClosed());
+    await ui.evaluate(() => call('restart')); await ui.waitForTimeout(400); assert.equal((await asked()).length, 2); assert(!ui.isClosed(), 'Restart asks as well');
+    await answer(CLOSE); const over = new Promise((r, no) => { app.process().once('exit', r); setTimeout(() => no(Error('Siteline is still running')), 9000 * SLOW); }); await shut(); await over; });
   await app.close().catch(() => {}); srv.close(); console.log(`extras: ${passed()} passed`); process.exit();
 })().catch(e => { console.error(e); process.exit(1); });

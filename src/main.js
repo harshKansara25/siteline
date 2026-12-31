@@ -135,7 +135,7 @@ function keys(wc, own) { // own: Siteline's interface, where no page comes first
       if (/^Arrow(Up|Down)$/.test(i.key) || (i.key === 'Enter' && framed.get(wc.id))) { e.preventDefault(); framed.set(wc.id, true); tell('frame-key', { id: wc.id, key: i.key }); if (i.key === 'Enter') framed.delete(wc.id); return; }
       unframe(wc); if (i.key === 'Escape') return e.preventDefault();
     }
-    if (i.key.length === 1 && !i.control && !i.alt) typed.add(wc.id); // maybe a half-written form: don't put this tab to sleep
+    if (i.key.length === 1 && !i.alt && (!i.control || /^[vx]$/i.test(i.key))) typed.add(wc.id); // maybe a half-written form: don't put this tab to sleep, and ask before closing it
     const k = i.key.toLowerCase(); let cmd;
     if (i.control && !i.alt) { const c = (i.shift && k !== '+' ? 'shift+' : '') + k; cmd = /^[1-9]$/.test(k) ? 'tab-' + k : KEYS[c] || (own && PAGE_FIRST[c]); }
     else if (i.alt && !i.control) cmd = { arrowleft: 'back', arrowright: 'forward', home: 'home' }[k];
@@ -158,7 +158,7 @@ function context(wc, p) {
 }
 const keepAs = (wc, url) => { if (!url) return; saveAs.add(url); wc.downloadURL(url); };
 const ON_PAGE = {
-  cut: w => w.cut(), copy: w => w.copy(), paste: w => w.paste(), plain: w => w.pasteAndMatchStyle(), undo: w => w.undo(), redo: w => w.redo(), all: w => w.selectAll(),
+  cut: w => { typed.add(w.id); w.cut(); }, copy: w => w.copy(), paste: w => { typed.add(w.id); w.paste(); }, plain: w => { typed.add(w.id); w.pasteAndMatchStyle(); }, undo: w => w.undo(), redo: w => w.redo(), all: w => w.selectAll(),
   fix: (w, p, i) => p.dictionarySuggestions[i] && w.replaceMisspelling(p.dictionarySuggestions[i]), learn: (w, p) => { if (p.misspelledWord) w.session.addWordToSpellCheckerDictionary(p.misspelledWord); },
   'copy-image': (w, p) => w.copyImageAt(p.x, p.y), 'save-image': (w, p) => keepAs(w, p.srcURL), 'save-link': (w, p) => keepAs(w, isWeb(p.linkURL) && p.linkURL), inspect: (w, p) => w.inspectElement(p.x, p.y)
 };
@@ -199,6 +199,19 @@ function menu(wc, p) {
 }
 /* ---------- how pages look, sleep and are handed over ---------- */
 const typed = new Set(), busy = new Set(), naps = new Map(); let waking = null, napId = 0;
+/* ---------- unsaved words ----------
+   Closing a tab doesn't make Chromium ask, so the page is asked here, the way a browser does. Only pages where something was typed: the others close at once. */
+const UNSAVED = "(()=>{const e=document.createEvent('BeforeUnloadEvent');e.initEvent('beforeunload',false,true);dispatchEvent(e);return e.defaultPrevented||!!e.returnValue})()";
+const unsaved = async ids => (await Promise.all(ids.filter(id => typed.has(id)).map(async id => {
+  const wc = webContents.fromId(id); if (!wc || wc.isDestroyed()) return null;
+  const yes = await Promise.race([wc.executeJavaScriptInIsolatedWorld(990, [{ code: UNSAVED }]).catch(() => false), new Promise(r => setTimeout(() => r(false), 800))]); return yes ? wc : null; // a page that hangs can't keep its tab open
+}))).filter(Boolean);
+async function mayClose(ids) {
+  const l = (await unsaved(ids)).map(wc => '\u201c' + ((wc.isDestroyed() ? '' : wc.getTitle()) || 'Untitled').slice(0, 60) + '\u201d'); if (!l.length) return true;
+  return dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Close anyway', 'Keep open'], defaultId: 1, cancelId: 1, message: l.length > 1 ? `Close ${l.length} pages with unsaved changes?` : `Close ${l[0]}?`, detail: (l.length > 1 ? l.slice(0, 8).join('\n') + '\n\n' : '') + 'Changes you made may not be saved.' }) === 0;
+}
+let sure = false; // asked already, so the window may close
+const mayQuit = async () => sure = sure || await mayClose([...typed]);
 const fontName = f => /^[\w ]{1,40}$/.test(f || '') ? f : '';
 // Fixed when a tab is made. dressText() then keeps open tabs in step with the text size and font.
 const pagePrefs = () => ({ defaultFontSize: prefs.fontSize || 16, minimumFontSize: prefs.minFont || 0, ...(fontName(prefs.font) ? { defaultFontFamily: { standard: fontName(prefs.font) } } : {}), zoomFactor: prefs.zoom || 1, autoplayPolicy: prefs.autoplay === false ? 'document-user-activation-required' : 'no-user-gesture-required' });
@@ -233,7 +246,7 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('will-prevent-unload', e => {
     if (wc === win?.webContents) return;
     if (dialog.showMessageBoxSync((type === 'window' && BrowserWindow.fromWebContents(wc)) || win, { type: 'question', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, message: 'Leave this page?', detail: 'Changes you made may not be saved.' }) === 0) return e.preventDefault();
-    tell('stayed', wc.id); if (next !== null) { next = null; store.set('resume', false); } // staying, so it won't start again either
+    tell('stayed', wc.id); sure = false; if (next !== null) { next = null; store.set('resume', false); } // staying, so it won't start again either
   });
   if (type === 'window') { // sign-in popups and plain windows
     wc.on('context-menu', (_e, p) => { if (wc !== win?.webContents) menu(wc, p); });
@@ -346,7 +359,7 @@ function onWhite(img) {
 const api = {
   boot: () => ({ resume: resume(), country: app.getLocaleCountryCode(), zooms: store.get('zooms', {}), browser: browser()?.name || null, dev: !app.isPackaged, fdm: !!fdm(), updates: updates.view, updatedTo: updatedTo(), downloads: downloadView(), pins: store.get('pins', { list: [], hidden: [] }), lang: (l => /^zh/i.test(l) ? l : l.split('-')[0])(app.getPreferredSystemLanguages()[0] || app.getLocale() || 'en'), library: library(), icons: store.icons(), frequent: store.frequent(), vault: vault.view(), settings: store.get('settings', {}), tabs: store.get('tabs', []), platform: process.platform, first: !store.get('welcomed'), sync: syncView() }),
   welcomed: () => store.set('welcomed', true),
-  'update-check': () => updates.check(), 'update-install': () => { store.set('resume', true); updates.install(); },
+  'update-check': () => updates.check(), 'update-install': async () => { if (!await mayQuit()) return; store.set('resume', true); updates.install(); },
   settings: s => { store.set('settings', s); applyPrefs(s); },
   'settings-info': async () => ({
     folder: folder(), ownFolder: folder() !== app.getPath('downloads'), adsAllowed: allowed, restart: restartNeeded(),
@@ -355,7 +368,7 @@ const api = {
     opener: await Promise.resolve().then(() => app.getApplicationInfoForProtocol('https://')).then(a => ({ name: a.name, mine: path.resolve(a.path).toLowerCase() === process.execPath.toLowerCase() }), () => null)
   }),
   'settings-reset': () => { const s = store.get('settings', {}).side ? { side: true } : {}; store.set('settings', s); store.set('downloadDir', null); applyPrefs(s); return s; },
-  restart: () => { store.set('resume', true); if (updates.view.state === 'ready') return updates.install(); next = ''; app.quit(); }, // a waiting update installs now and opens Siteline itself
+  restart: async () => { if (!await mayQuit()) return; store.set('resume', true); if (updates.view.state === 'ready') return updates.install(); next = ''; app.quit(); }, // a waiting update installs now and opens Siteline itself
   'grant-set': (host, kind, on) => { const g = store.get('grants', {}); if (typeof on === 'boolean' && LABEL[kind]) g[`${host}|${kind}`] = on; else delete g[`${host}|${kind}`]; store.set('grants', g); },
   'ads-block-again': s => { allowed = allowed.filter(x => x !== s); store.set('adsAllowed', allowed); },
   'folder-pick': async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose a download folder', defaultPath: folder(), properties: ['openDirectory', 'createDirectory'] }); if (!r.canceled) store.set('downloadDir', r.filePaths[0]); },
@@ -383,7 +396,7 @@ const api = {
   chrome: ({ symbol }) => { if (process.platform === 'win32') win.setTitleBarOverlay({ color: '#00000000', symbolColor: symbol, height: 52 }); },
   qr: u => QR.toString(u, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), copy: t => clipboard.writeText(String(t)),
   answer: (id, v) => { asks.get(id)?.(v); asks.delete(id); },
-  print: id => guest(id).print(),
+  'may-close': ids => mayClose(ids), print: id => guest(id).print(),
   'menu-open': on => { menuOpen = !!on; },
   'page-act': (n, what, arg) => { if (!spot || spot.n !== n || spot.wc.isDestroyed()) throw new Error('That page has changed. Right-click it again.'); return void ON_PAGE[what]?.(spot.wc, spot.p, arg); },
   'open-window': (id, u) => openWindow(guest(id), u),
@@ -464,7 +477,10 @@ async function openMain() {
   keys(win.webContents, true);
   win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('context-menu', (_e, p) => context(win.webContents, p)); win.webContents.on('did-start-loading', () => { menuOpen = false; }); win.on('blur', () => { if (menuOpen) tell('menu-key', 'Escape'); });
-  win.on('close', () => { if (!win.isMaximized() && !win.isFullScreen()) store.set('bounds', win.getBounds()); });
+  sure = false; win.on('close', e => {
+    if (!win.isMaximized() && !win.isFullScreen()) store.set('bounds', win.getBounds());
+    if (!sure && typed.size) { e.preventDefault(); mayQuit().then(ok => { if (ok) win?.close(); else if (next !== null) { next = null; store.set('resume', false); } }); }
+  });
   win.once('ready-to-show', () => win.show()); win.on('closed', () => { win = null; vault?.cancel(); app.quit(); }); // plain windows go with it, unless one holds unsaved words
   await win.loadFile(UI);
 }

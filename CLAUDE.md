@@ -65,7 +65,6 @@ This browser holds passwords and updates itself. Don't loosen any of these to ma
 
 - First built on Linux. Still to confirm on Windows: window buttons next to the top row, the real iCloud Drive and Edge folders, a real Bitwarden sign-in, a real iPhone export, and installing over a running copy.
 - No phishing blocklist. Settings says so.
-- Going to another page asks about unsaved words; closing a tab or the window doesn't yet.
 - "Open in new window" gives a plain window without tabs or an address field; its title starts with the real site.
 - Google account sign-in: `prepare()` in `main.js` adds Siteline's name to the user agent for accounts.google.com only. Without it Google answers "This browser or app may not be secure"; its rules ask a browser to give its own name there. Don't add the name for every site: WhatsApp Web turns it away. Google also says it doesn't allow browsers built on frameworks like CEF, so it could still refuse Electron one day. Don't pose as another browser to get past that; `refusedByGoogle()` offers Chrome instead. A complete sign-in with a real account worked on 31 December 2026.
 - The ad blocker works on requests and styles only, so ads that need script to remove (YouTube's) can get through.

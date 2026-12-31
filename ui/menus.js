@@ -78,11 +78,11 @@ async function duplicate(t = cur()) {
 }
 function tabMenu(e, t) {
   if (e.target.tagName === 'INPUT') return; e.preventDefault(); // the address box has the editing menu
-  const l = S.tabs.filter(x => x.priv === t.priv), i = l.indexOf(t), after = l.slice(i + 1), others = l.filter(x => x !== t), shut = a => () => { if (!a.includes(t) && S.cur !== t.id) select(t.id); a.forEach(x => closeTab(x.id)); };
+  const l = S.tabs.filter(x => x.priv === t.priv), i = l.indexOf(t), after = l.slice(i + 1), others = l.filter(x => x !== t), shut = a => () => { if (!a.includes(t) && S.cur !== t.id) select(t.id); closeTabs(...a); };
   popMenu(e.clientX, e.clientY, [
     [item('plus', 'New tab beside this one', () => { newTab('', { priv: t.priv, after: t.id }); edit(); }), item('dup', 'Duplicate tab', () => duplicate(t))],
     [t.url && item('reload', 'Reload', () => { if (t.wv) t === cur() ? reload() : t.wv.reload(); else select(t.id); }), t.url && item('copy', 'Copy link', () => { call('copy', t.url); toast('Link copied'); }), t.url && !t.priv && item('pin', 'Add to start page', () => pinPage(t))],
-    [item('stop', 'Close tab', () => closeTab(t.id), { key: 'Ctrl+W' }), item('tabs', 'Close other tabs', shut(others), { off: !others.length }), item('fwd', 'Close tabs to the right', shut(after), { off: !after.length })],
+    [item('stop', 'Close tab', () => closeTabs(t), { key: 'Ctrl+W' }), item('tabs', 'Close other tabs', shut(others), { off: !others.length }), item('fwd', 'Close tabs to the right', shut(after), { off: !after.length })],
     [item('undo', 'Reopen closed tab', CMD.reopen, { key: 'Ctrl+Shift+T', off: !S.closed.length })]]);
 }
 
