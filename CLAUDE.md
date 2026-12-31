@@ -32,6 +32,7 @@ Three copies never share data: the installed app uses `%APPDATA%\Siteline`, sour
 - `src/store.js` SQLite storage
 - `src/reader.js` Reader: finds a page's article and draws it inside that page, in a script world of its own
 - `src/picture.js` a picture of a whole page, joined from what is in view while it scrolls through
+- `src/links.js` takes tracking codes out of a link that is copied
 - `src/preload-page.js` the only code that runs beside every web page; it reports which sign-in box was clicked, and the list of logins is drawn in `ui/ui.js`, out of the page's reach
 - `ui/settings.js` Settings, as a panel on the right (the default) or a full page: one function per section in `PAGES`, shared by both, so a new setting shows up in each. Values live in `S.settings`; what only the main process knows comes from `settings-info`
 - `flags.json` in the profile holds the two settings Chromium needs before it starts (graphics, third-party cookies)

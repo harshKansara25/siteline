@@ -98,4 +98,11 @@ later.push(() => new Promise((res, rej) => {
   const { openThere } = require('../src/handoff'), file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'siteline-broken-')), 'chrome.exe'); fs.writeFileSync(file, 'not a program');
   setTimeout(rej, 5000, new Error('nothing reported')).unref(); openThere({ file, data: '' }, 'https://example.com', res);
 }));
+// copied links: only the tracking codes go
+const { clean } = require('../src/links');
+for (const [link, want = link] of [
+  ['https://shop.example/a?id=7&utm_source=mail&UTM_Medium=x&fbclid=q#top', 'https://shop.example/a?id=7#top'], ['https://shop.example/a?gclid=1', 'https://shop.example/a'], ['https://shop.example/a?q=a%20b+c&x=&utm_id=1&y', 'https://shop.example/a?q=a%20b+c&x=&y'],
+  ['https://youtu.be/abc?si=zz&t=42', 'https://youtu.be/abc?t=42'], ['https://shop.example/a?si=zz'], ['https://notyoutube.com.example/a?si=zz'], ['https://files.example/a?utm_source=x&X-Amz-Signature=1f'], ['https://shop.example/a?design=2&utm_source=x', 'https://shop.example/a?design=2'],
+  ['https://shop.example/a#utm_source=x'], ['https://shop.example/a?next=%E0%A4%A'], ['mailto:desk@shop.example?subject=utm_source'], ['about:blank'], ['']
+]) assert.equal(clean(link), want, link);
 Promise.all(later.map(f => f())).then(() => console.log('unit: all passed'), e => { console.error(e); process.exit(1); });

@@ -13,6 +13,7 @@ const { QUIET, LABEL, kinds, settle, split } = require('./permissions');
 const { browser, openThere, refusedByGoogle } = require('./handoff');
 const READER = require('./reader');
 const { whole } = require('./picture');
+const { clean } = require('./links');
 
 const DEV = !app.isPackaged && process.argv.includes('--dev'); // npm run dev
 if (app.isPackaged) app.setAppUserModelId('io.github.harshkansara25.siteline'); // same as appId in package.json
@@ -419,6 +420,7 @@ const api = {
   behind: async (id, r) => { const [x, y, width, height] = [r.x, r.y, r.width, r.height].map(v => Math.max(0, Math.round(v))), img = await guest(id).capturePage({ x, y, width, height }); if (img.isEmpty()) return null; const b = onWhite(img.resize({ width: 24, height: 24 })).toBitmap(), c = [0, 0, 0], n = b.length / 4; for (let i = 0; i < b.length; i += 4) for (let k = 0; k < 3; k++) c[k] += b[i + 2 - k] / n; return c.map(Math.round); }, // the average colour under a panel
   chrome: ({ symbol }) => { if (process.platform === 'win32') win.setTitleBarOverlay({ color: '#00000000', symbolColor: symbol, height: 52 }); },
   qr: u => QR.toString(u, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), copy: t => clipboard.writeText(String(t)),
+  'copy-link': (u, cut) => { const was = String(u), now = cut ? clean(was) : was; clipboard.writeText(now); return now !== was; },
   answer: (id, v) => { asks.get(id)?.(v); asks.delete(id); },
   'has-video': async id => !!await videoFrame(guest(id)), pip: id => pip(guest(id)), 'may-close': ids => mayClose(ids), 'has-reader': id => reader(guest(id), READER.CHECK, 300), reader: async id => { const r = await reader(guest(id), READER.TOGGLE, 4000); if (!r) throw new Error('There\u2019s no article to show on this page.'); return r; }, print: id => guest(id).print(),
   'menu-open': on => { menuOpen = !!on; },

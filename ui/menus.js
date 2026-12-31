@@ -49,7 +49,7 @@ async function pageMenu(d) {
   const t = d.own ? null : S.tabs.find(t => t.wc === d.id); if (!d.own && (!t || t.id !== S.cur || !t.wv)) return;
   const on = (what, arg) => () => call('page-act', d.n, what, arg), copy = (s, m) => () => { call('copy', s); toast(m); }, open = (url, x = {}) => () => newTab(url, { priv: !!t?.priv, after: t?.id, ...x }), g = [];
   if (d.link) g.push([item('plus', 'Open link in new tab', open(d.link.url, { background: !S.settings.follow })), item('split', 'Open link in split view', () => splitLink(t, d.link.url)), item('win', 'Open link in new window', () => call('open-window', t.wc, d.link.url)), !t.priv && item('eye', 'Open link in private tab', open(d.link.url, { priv: true, after: undefined }))],
-    [item('down', 'Save link as\u2026', on('save-link')), item('copy', 'Copy link address', copy(d.link.url, 'Link copied')), item('glasses', 'Add to Reading List', async () => { const ok = await call('bookmark-add', d.link.text || d.link.url, d.link.url, true); toast(ok ? 'Added to Reading List' : 'Already saved'); await reloadLib(); })]);
+    [item('down', 'Save link as\u2026', on('save-link')), item('copy', 'Copy link address', () => copyLink(d.link.url)), item('glasses', 'Add to Reading List', async () => { const ok = await call('bookmark-add', d.link.text || d.link.url, d.link.url, true); toast(ok ? 'Added to Reading List' : 'Already saved'); await reloadLib(); })]);
   if (d.image) g.push([d.image.url && item('image', 'Open image in new tab', open(d.image.url)), d.image.save && item('down', 'Save image as\u2026', on('save-image')), item('copy', 'Copy image', on('copy-image')), d.image.url && item('out', 'Copy image address', copy(d.image.url, 'Image address copied'))]);
   if (d.video) g.push([item('pip', 'Picture in picture', () => call('pip', t.wc))]);
   if (d.media) g.push([item('play', `Open ${d.media.kind} in new tab`, open(d.media.url)), item('down', `Save ${d.media.kind} as\u2026`, on('save-image')), item('copy', `Copy ${d.media.kind} address`, copy(d.media.url, 'Address copied'))]);
@@ -86,7 +86,7 @@ function tabMenu(e, t) {
   const l = S.tabs.filter(x => x.priv === t.priv), i = l.indexOf(t), after = l.slice(i + 1).filter(x => !x.pin), others = l.filter(x => x !== t && !x.pin), shut = a => () => { if (!a.includes(t) && S.cur !== t.id) select(t.id); closeTabs(...a); };
   popMenu(e.clientX, e.clientY, [
     [item('plus', 'New tab beside this one', () => { newTab('', { priv: t.priv, after: t.id }); edit(); }), item('dup', 'Duplicate tab', () => duplicate(t)), t.url && (mate(t) ? item('split', 'End split view', () => unsplit(t)) : t === cur() ? item('split', 'Split view', () => splitNow(t)) : cur()?.url && cur().priv === t.priv && item('split', 'Show beside this page', () => split(cur(), t))), t.url && !t.priv && item('tack', t.pin ? 'Unpin tab' : 'Pin tab', () => pinTab(t)), t.wv && item(t.muted ? 'sound' : 'mute', t.muted ? 'Unmute tab' : 'Mute tab', () => hush(t))],
-    [t.url && item('reload', 'Reload', () => { if (t.wv) t === cur() ? reload() : t.wv.reload(); else select(t.id); }), t.url && item('copy', 'Copy link', () => { call('copy', t.url); toast('Link copied'); }), t.url && !t.priv && item('pin', 'Add to start page', () => pinPage(t))],
+    [t.url && item('reload', 'Reload', () => { if (t.wv) t === cur() ? reload() : t.wv.reload(); else select(t.id); }), t.url && item('copy', 'Copy link', () => copyLink(t.url)), t.url && !t.priv && item('pin', 'Add to start page', () => pinPage(t))],
     [item('stop', 'Close tab', async () => { const pin = t.pin; t.pin = false; await closeTabs(t); if (pin && S.tabs.includes(t)) t.pin = pin; }, { key: t.pin ? '' : 'Ctrl+W' }), item('tabs', 'Close other tabs', shut(others), { off: !others.length }), item('fwd', 'Close tabs to the right', shut(after), { off: !after.length })],
     [item('undo', 'Reopen closed tab', CMD.reopen, { key: 'Ctrl+Shift+T', off: !S.closed.length })]]);
 }
@@ -118,7 +118,7 @@ async function pinPage(t) { if (await pin(t.url.replace(/^view-source:/, ''), t.
 async function unpin(b) { S.pins.list = S.pins.list.filter(x => x.url !== b.url); if (!S.pins.hidden.includes(b.url)) S.pins.hidden.push(b.url); await savePins(); }
 function tileMenu(e, b, fav) {
   e.preventDefault(); e.stopPropagation();
-  popMenu(e.clientX, e.clientY, [[item('plus', 'Open in new tab', () => newTab(b.url, { background: true, priv: cur().priv })), item('eye', 'Open in private tab', () => newTab(b.url, { priv: true }))], [item('copy', 'Copy link', () => { call('copy', b.url); toast('Link copied'); }), fav ? item('edit', 'Edit\u2026', () => openPin(b)) : item('pin', 'Keep on start page', () => pin(b.url, b.title))], [item('stop', 'Remove from start page', () => unpin(b))]]);
+  popMenu(e.clientX, e.clientY, [[item('plus', 'Open in new tab', () => newTab(b.url, { background: true, priv: cur().priv })), item('eye', 'Open in private tab', () => newTab(b.url, { priv: true }))], [item('copy', 'Copy link', () => copyLink(b.url)), fav ? item('edit', 'Edit\u2026', () => openPin(b)) : item('pin', 'Keep on start page', () => pin(b.url, b.title))], [item('stop', 'Remove from start page', () => unpin(b))]]);
 }
 function openPin(b) {
   const name = field('Name', 'text', { value: b?.title || '' }), url = field('Website address', 'text', { value: b?.url || '' }), err = el('p', { class: 'err', hidden: true }), q = field('Search your bookmarks', 'search'), list = el('div', { class: 'card' });
@@ -180,3 +180,6 @@ function flyDownload(d) {
     p.animate([{ transform: 'scale(.6)', opacity: .8 }, { transform: 'scale(1.7)', opacity: 0 }], { duration: 460, easing: 'ease-out' }).finished.then(() => p.remove());
   }).catch(() => fly.remove());
 }
+
+/* ---------- copying a link ---------- */
+async function copyLink(u) { toast(await call('copy-link', u, S.settings.clean !== false) ? 'Link copied without tracking codes' : 'Link copied'); }

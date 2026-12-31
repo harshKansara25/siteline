@@ -1,5 +1,5 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
-// What a page and its tab can do: shortcuts, unsaved words, sound, pinning, zoom, picture in picture, Reader, split view, quick search, pictures, previews.
+// What a page and its tab can do: shortcuts, unsaved words, sound, pinning, zoom, picture in picture, Reader, split view, quick search, pictures, previews, copied links.
 const { data, SLOW, srv, t, start, tools, passed } = require('./harness');
 (async () => {
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const O = `http://localhost:${srv.address().port}`;
@@ -82,6 +82,11 @@ const { data, SLOW, srv, t, start, tools, passed } = require('./harness');
     await ui.mouse.move(500, 500); await ui.hover(other); await ui.waitForTimeout(150); assert.equal(await shown(), false, 'not at once'); await ui.waitForSelector('#peek'); await ui.waitForTimeout(300); assert.match(await ui.innerText('#peek'), /^Page two\s+localhost/); assert.equal(await ui.locator('#peek img').count(), 1); const r = await ui.locator('#peek').boundingBox(); assert(r.x >= 0 && r.x + r.width <= await ui.evaluate(() => innerWidth)); await shot('79-peek');
     await ui.mouse.move(500, 500); await ui.waitForSelector('#peek', { state: 'hidden' }); await ui.hover(other); await ui.waitForSelector('#peek'); await ui.click(other); assert.equal(await shown(), false); await ui.waitForTimeout(700); assert.equal(await shown(), false, 'not for the tab you are on');
     await ui.evaluate(() => { S.settings.peek = false; drawBar(); }); await ui.mouse.move(500, 500); await ui.hover('.tabcap:has-text("Plain")'); await ui.waitForTimeout(800); assert.equal(await shown(), false); assert.equal(await ui.getAttribute('.tabcap:has-text("Plain")', 'title'), 'Plain', 'switched off: the plain hint is back'); await ui.evaluate(() => { S.settings.peek = true; drawBar(); }); await ui.mouse.move(500, 500); });
+  await t('a copied link leaves out tracking codes, unless that is switched off', async () => {
+    const has = async want => { let v; for (let i = 0; i < 40; i++) { v = await app.evaluate(({ clipboard }) => clipboard.readText()); if (v === want) return; await ui.waitForTimeout(50); } assert.equal(v, want); }, copy = async () => { await app.evaluate(({ clipboard }) => clipboard.writeText('')); await ui.click('.tabcap.on', { button: 'right' }); await ui.click('#ctx .row:has-text("Copy link")'); };
+    await ui.evaluate(() => { for (const t of S.tabs.slice(1)) closeTab(t.id); }); await go(O + '/plain', 'Plain'); await page("history.replaceState(null, '', '/plain?utm_source=mail&x=1#end')"); await ui.waitForFunction(() => /x=1/.test(cur().url));
+    await copy(); await has(O + '/plain?x=1#end'); await ui.waitForSelector('text=Link copied without tracking codes'); assert.match(await ui.evaluate(() => cur().url), /utm_source/, 'the page itself is left alone');
+    await ui.evaluate(() => { S.settings.clean = false; }); await copy(); await has(O + '/plain?utm_source=mail&x=1#end'); await ui.evaluate(() => { S.settings.clean = true; }); });
   await t('no interface errors', async () => assert.deepEqual(errs, []));
   await t('closing Siteline asks about unsaved words too', async () => {
     const shut = () => app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); }).catch(() => {}); await draft(); await answer(KEEP); await shut(); await ui.waitForTimeout(700); assert.deepEqual(await asked(), ['Close \u201cDraft\u201d?']); assert(!ui.isClosed());

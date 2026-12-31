@@ -121,7 +121,8 @@ const PAGES = {
     const range = choose('How much history', 0, [[36e5, 'Last hour'], [864e5, 'Last day'], [7 * 864e5, 'Last 7 days'], [28 * 864e5, 'Last 4 weeks'], [0, 'Everything']], v => { range.ms = v; }); range.ms = 0;
     return [
       group('Blocking', [tog('Block ads and trackers', 'To allow ads on one site, use the page menu.', s.ads !== false, set('ads')), ...(s.ads === false ? [] : i.adsAllowed.map(h => line(h, 'Ads allowed here', small('Block again', async () => { await tryCall('ads-block-again', h); refreshSettings(); })))),
-        tog('Block third-party cookies', 'Stops companies following you from site to site. Some sign-ins and embedded pages may stop working.', s.cookies3, set('cookies3'))]),
+        tog('Block third-party cookies', 'Stops companies following you from site to site. Some sign-ins and embedded pages may stop working.', s.cookies3, set('cookies3')),
+        tog('Leave tracking codes out of copied links', 'Cuts only the part that says who shared a link or which ad it came from.', s.clean !== false, set('clean'))]),
       group('Clear now', [line('History', 'Pages you visited, here and from your iPhone.', range, risky('Clear', 'Clear history', async () => { await call('history-clear', range.ms ? Date.now() - range.ms : 0); await reloadLib(); })),
         line('Cookies and site data', 'Signs you out of websites.', risky('Clear', 'Clear cookies and site data', () => call('clear-cookies'))), line('Saved files', 'Pictures and pages kept to load faster.', risky('Clear', 'Clear saved files', () => call('clear-cache')))]),
       group('Each time you close Siteline', [tog('Clear history', 'Including pages from your iPhone.', s.wipeHistory, set('wipeHistory')), tog('Clear cookies and site data', 'You\u2019ll sign in to every website again.', s.wipeCookies, set('wipeCookies'))]),
