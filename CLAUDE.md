@@ -58,7 +58,7 @@ This browser holds passwords and updates itself. Don't loosen any of these to ma
 - Interface text is short, plain and in sentence case. Errors say what happened and what to do next.
 - Glass is for things that float over a page. The top row never covers the page. Safari on the iPhone is the reference for how it looks. `tone()` in `ui.js` makes a panel light or dark by what is behind it; `deep` keeps a dark panel readable over a light page. Menus have no title and no boxes, only groups with a line between them, and are as wide as their words. Customise has three strengths: Clear, Regular, Frosted.
 - While a page is in full screen, only a modal `<dialog>` can be clicked, so the right-click menu is one then.
-- A new shortcut that sites use too (Ctrl+S, Ctrl+U) goes into `AFTER_PAGE()`, a menu bar that is never shown: the page gets the key first. The ones in `KEYS` go to Siteline first.
+- A new shortcut goes into `PAGE_FIRST` if sites use the key too: it works through a menu bar that is never shown, so the page gets the key first. Only tabs, the address field, zoom and passwords are in `KEYS`, where Siteline comes first.
 - Fix the cause when a test fails; don't relax the test.
 
 ## Not done yet
@@ -66,7 +66,6 @@ This browser holds passwords and updates itself. Don't loosen any of these to ma
 - First built on Linux. Still to confirm on Windows: window buttons next to the top row, the real iCloud Drive and Edge folders, a real Bitwarden sign-in, a real iPhone export, and installing over a running copy.
 - No phishing blocklist. Settings says so.
 - Going to another page asks about unsaved words; closing a tab or the window doesn't yet.
-- Ctrl+D, F, H, J, P and R go to Siteline before the page, which gets in the way in web apps such as Google Docs.
 - "Open in new window" gives a plain window without tabs or an address field; its title starts with the real site.
 - Google account sign-in: `prepare()` in `main.js` adds Siteline's name to the user agent for accounts.google.com only. Without it Google answers "This browser or app may not be secure"; its rules ask a browser to give its own name there. Don't add the name for every site: WhatsApp Web turns it away. Google also says it doesn't allow browsers built on frameworks like CEF, so it could still refuse Electron one day. Don't pose as another browser to get past that; `refusedByGoogle()` offers Chrome instead. A complete sign-in with a real account worked on 31 December 2026.
 - The ad blocker works on requests and styles only, so ads that need script to remove (YouTube's) can get through.

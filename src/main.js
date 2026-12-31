@@ -118,13 +118,16 @@ function ask(kind, data) { return new Promise(r => { const id = ++askId; asks.se
 
 /* ---------- web contents ---------- */
 const KEYS = {
-  't': 'new-tab', 'w': 'close-tab', 'l': 'address', 'r': 'reload', 'f': 'find', 'd': 'bookmark', 'h': 'history', 'j': 'downloads', 'p': 'print', 'shift+b': 'bookmarks',
-  '=': 'zoom-in', '+': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset', 'tab': 'next-tab', 'shift+tab': 'prev-tab', 'shift+t': 'reopen', 'shift+n': 'new-private', 'shift+r': 'hard-reload', 'shift+e': 'tabs', 'shift+l': 'passwords', 'shift+i': 'devtools', 'shift+d': 'reading'
+  't': 'new-tab', 'w': 'close-tab', 'l': 'address',
+  '=': 'zoom-in', '+': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset', 'tab': 'next-tab', 'shift+tab': 'prev-tab', 'shift+t': 'reopen', 'shift+n': 'new-private', 'shift+l': 'passwords', 'shift+i': 'devtools'
 };
-// These reach Siteline only when the page has no use for them: Ctrl+S saves in a web app, Ctrl+U underlines in a mail.
-// A menu bar's shortcuts work that way, so there is one, never shown.
-const AFTER_PAGE = () => Menu.buildFromTemplate([{ label: 'Page', submenu: [['Save as', 'Ctrl+S', 'save-as'], ['View page source', 'Ctrl+U', 'source']].map(([label, accelerator, cmd]) => ({ label, accelerator, click: () => tell('cmd', cmd) })) }]);
-function keys(wc) {
+// These reach Siteline only when the page has no use for them: Ctrl+S saves in a web app, Ctrl+H finds and replaces in a document, Ctrl+R fills to the right in a sheet.
+// A menu bar's shortcuts work that way, so there is one, never shown. Tabs, the address field and passwords stay above: a page must not be able to show something of its own in their place.
+const PAGE_FIRST = {
+  's': 'save-as', 'u': 'source', 'r': 'reload', 'f': 'find', 'd': 'bookmark', 'h': 'history', 'j': 'downloads', 'p': 'print', 'shift+b': 'bookmarks', 'shift+r': 'hard-reload', 'shift+e': 'tabs', 'shift+d': 'reading'
+};
+const AFTER_PAGE = () => Menu.buildFromTemplate([{ label: 'Page', submenu: Object.entries(PAGE_FIRST).map(([k, cmd]) => ({ label: cmd, accelerator: 'Ctrl+' + k, click: () => tell('cmd', cmd) })) }]);
+function keys(wc, own) { // own: Siteline's interface, where no page comes first
   wc.on('before-input-event', (e, i) => {
     if (i.type !== 'keyDown') return;
     if (menuOpen) { e.preventDefault(); if (!/^(Shift|Control|Alt|Meta)$/.test(i.key)) tell('menu-key', i.key); return; } // the page keeps the cursor, the menu gets the keys
@@ -134,7 +137,7 @@ function keys(wc) {
     }
     if (i.key.length === 1 && !i.control && !i.alt) typed.add(wc.id); // maybe a half-written form: don't put this tab to sleep
     const k = i.key.toLowerCase(); let cmd;
-    if (i.control && !i.alt) cmd = /^[1-9]$/.test(k) ? 'tab-' + k : KEYS[(i.shift && k !== '+' ? 'shift+' : '') + k];
+    if (i.control && !i.alt) { const c = (i.shift && k !== '+' ? 'shift+' : '') + k; cmd = /^[1-9]$/.test(k) ? 'tab-' + k : KEYS[c] || (own && PAGE_FIRST[c]); }
     else if (i.alt && !i.control) cmd = { arrowleft: 'back', arrowright: 'forward', home: 'home' }[k];
     else if (!i.control && !i.alt) cmd = { f5: 'reload', f12: 'devtools', f11: 'fullscreen' }[k];
     if (DEV && i.control && i.alt && k === 'i') { e.preventDefault(); return win.webContents.openDevTools({ mode: 'detach' }); } // inspect Siteline's own interface
@@ -458,7 +461,7 @@ async function openMain() {
   const b = store.get('bounds', { width: 1280, height: 860 });
   win = new BrowserWindow({ ...b, minWidth: 460, minHeight: 480, show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0e1a20' : '#eef3f3', titleBarStyle: 'hidden', titleBarOverlay: process.platform === 'win32' ? { color: '#00000000', symbolColor: '#223', height: 52 } : false, icon: ICON, webPreferences: { preload: path.join(__dirname, 'preload-ui.js'), webviewTag: true, sandbox: true, contextIsolation: true, nodeIntegration: false } });
   win.setMenu(AFTER_PAGE()); win.setAutoHideMenuBar(false); win.setMenuBarVisibility(false); // Alt must not bring it up either
-  keys(win.webContents);
+  keys(win.webContents, true);
   win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('context-menu', (_e, p) => context(win.webContents, p)); win.webContents.on('did-start-loading', () => { menuOpen = false; }); win.on('blur', () => { if (menuOpen) tell('menu-key', 'Escape'); });
   win.on('close', () => { if (!win.isMaximized() && !win.isFullScreen()) store.set('bounds', win.getBounds()); });
