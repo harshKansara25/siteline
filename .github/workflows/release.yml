@@ -1,6 +1,6 @@
 # Runs when a version tag arrives (npm run ship pushes one).
 # Tests on Windows, builds the installer, then publishes it. Installed copies pick it up within about four hours.
-# Started by hand (gh workflow run release.yml) it only tests, and publishes nothing.
+# Started by hand (gh workflow run release.yml) it tests and builds, and publishes nothing.
 name: Release
 on:
   push:
@@ -21,14 +21,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      # Uploads to a draft first, so nobody can download a half-finished release.
+      - run: npm run dist
+      - run: npm run upload -- --dry
       - if: github.ref_type == 'tag' && github.event_name == 'push'
         run: npm run upload
         env:
           GH_TOKEN: ${{ github.token }}
-      - if: github.ref_type == 'tag' && github.event_name == 'push'
-        run: gh release edit "$TAG" --draft=false --latest
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}

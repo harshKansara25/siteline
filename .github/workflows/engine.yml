@@ -26,7 +26,6 @@ jobs:
       - if: steps.engine.outputs.changed == 'true'
         run: npm test
       - if: steps.engine.outputs.changed == 'true'
-        id: version
         shell: bash
         env:
           SUMMARY: ${{ steps.engine.outputs.summary }}
@@ -38,14 +37,9 @@ jobs:
           git commit -am "Siteline ${TAG#v}: $SUMMARY"
           git tag -a "$TAG" -m "$SUMMARY"
           git push --atomic origin HEAD:main "$TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - if: steps.engine.outputs.changed == 'true'
+        run: npm run dist
       - if: steps.engine.outputs.changed == 'true'
         run: npm run upload
         env:
           GH_TOKEN: ${{ github.token }}
-      - if: steps.engine.outputs.changed == 'true'
-        run: gh release edit "$TAG" --draft=false --latest
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}

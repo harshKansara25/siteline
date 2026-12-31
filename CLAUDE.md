@@ -10,6 +10,7 @@ A personal Chromium browser for Windows, built on Electron. Two ideas drive it: 
 | `npm test` | Unit tests, then about 75 end-to-end checks in the real browser. Screenshots land in `shots/`: look at them after any visual change. To save time run the parts side by side: `node test/e2e.js`, `node test/settings.js 1`, `2` and `3`, `node test/passwords.js`. |
 | `npm run ship` | Test, raise the version, commit, tag, push. GitHub builds the installer and installed copies update themselves. For a bigger step: `npm version minor`. |
 | `npm run dist` | Build the installer here, into `dist/`, without publishing. |
+| `gh workflow run release.yml` | Practice run: GitHub tests and builds, and publishes nothing. |
 | `npm run engine -- --dry` | Show which Chromium, Bitwarden and updater versions are due. |
 | `npm run icon` | Rebuild the PNG and ICO after editing `ui/icon.svg`. |
 

@@ -20,7 +20,7 @@
     "ship": "npm version patch -m \"Siteline %s\"",
     "preversion": "npm test",
     "postversion": "git push --follow-tags",
-    "upload": "electron-builder --win --publish always"
+    "upload": "node tools/publish.js"
   },
   "dependencies": {
     "@bitwarden/cli": "2026.11.2",
