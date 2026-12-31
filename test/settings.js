@@ -1,6 +1,6 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
 // The Settings page, and everything its switches change, in the real browser.
-const { data, home, srv, hits, t, start, tools, passed } = require('./harness');
+const { data, home, SLOW, srv, hits, t, start, tools, passed } = require('./harness');
 (async () => {
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const O = `http://localhost:${srv.address().port}`, O2 = O.replace('localhost', '127.0.0.1');
   let app, ui; const errs = [], { title, shot, key, page, go } = tools(() => ({ app, ui }));
@@ -61,7 +61,7 @@ const { data, home, srv, hits, t, start, tools, passed } = require('./harness');
     const visits = () => ui.evaluate(async u => (await call('history', '/plain', 99, 0)).find(h => h.url === u).pc, O + '/plain'), n = await visits(); await nap(5); assert(!(await asleep(id))); await nap(20); assert(await asleep(id)); assert.equal(await ui.evaluate(() => document.querySelectorAll('.tabcap.nap').length > 0), true); await shot('45-sleeping-tabs');
     await ui.evaluate(id => select(id), id); await ui.waitForFunction(() => cur().ready && !cur().loading); await ui.waitForTimeout(500); assert.equal(await page('location.pathname+" "+scrollY'), '/plain 900'); assert.equal(await visits(), n, 'waking is not a visit'); await ui.click('[title^="Back"]'); await title('Page two'); await ui.click('[title^="Forward"]'); await title('Plain'); });
   await t('a half-filled page never sleeps', async () => {
-    await page('scrollTo(0,0)'); await clickIn('#i'); await type(...'half'); assert.equal(await page('document.querySelector("#i").value'), 'half'); const id = await ui.evaluate(() => S.cur); await ui.evaluate(() => newTab('')); await ui.evaluate(() => sleepTabs(Date.now() + 9e7)); assert(!(await ui.evaluate(id => S.tabs.find(t => t.id === id).nap, id))); await set({ sleep: 0 }); });
+    await ui.waitForFunction(() => cur().ready && !cur().loading); await page('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))'); await page('scrollTo(0,0)'); await ui.waitForTimeout(250); await clickIn('#i'); await type(...'half'); await ui.waitForTimeout(100 * SLOW); assert.equal(await page('document.querySelector("#i").value'), 'half'); const id = await ui.evaluate(() => S.cur); await ui.evaluate(() => newTab('')); await ui.evaluate(() => sleepTabs(Date.now() + 9e7)); assert(!(await ui.evaluate(id => S.tabs.find(t => t.id === id).nap, id))); await set({ sleep: 0 }); });
 
   await ui.evaluate(() => { for (const x of [...S.tabs]) closeTab(x.id); });
   }
@@ -89,9 +89,10 @@ const { data, home, srv, hits, t, start, tools, passed } = require('./harness');
     await fresh(O + '/top', 'frame sees js=1'); await sec('privacy'); await flip('Block third-party cookies'); await ui.waitForSelector('text=Restart Siteline to finish'); await shot('49-restart-needed'); await again(); await fresh(O + '/top', 'frame sees nothing');
     await page('document.cookie="own=1"'); assert.match(await page('document.cookie'), /own=1/); await sec('privacy'); assert.equal(await ui.locator('text=Restart Siteline to finish').count(), 0); });
   const gpu = () => app.evaluate(async ({ app }) => { await app.getGPUInfo('basic'); for (let i = 0; i < 20 && !/enabled/.test(app.getGPUFeatureStatus().gpu_compositing); i++) await new Promise(r => setTimeout(r, 100)); return app.getGPUFeatureStatus().gpu_compositing; }); // known a moment after the start
-  await t('graphics acceleration really turns off', async () => { await set({ gpu: false, cookies3: false }); await again(); assert.match(await gpu(), /disabled/); await set({ gpu: true }); });
+  let usual; // how this machine draws when left alone: GitHub's have no graphics card
+  await t('graphics acceleration really turns off', async () => { await set({ gpu: true, cookies3: false }); await again(); usual = await gpu(); await set({ gpu: false }); await again(); assert.match(await gpu(), /disabled/); await set({ gpu: true }); });
   await t('start with chosen pages, or fresh; our own restarts always bring tabs back', async () => {
-    const urls = () => ui.evaluate(() => S.tabs.map(t => t.url)); await set({ startup: 'pages', startPages: [O + '/two', O + '/plain'] }); await again(); assert.deepEqual(await urls(), [O + '/two', O + '/plain']); assert.match(await gpu(), /enabled/);
+    const urls = () => ui.evaluate(() => S.tabs.map(t => t.url)); await set({ startup: 'pages', startPages: [O + '/two', O + '/plain'] }); await again(); assert.deepEqual(await urls(), [O + '/two', O + '/plain']); assert.equal(await gpu(), usual);
     await set({ startup: 'new' }); await again(); assert.deepEqual(await urls(), ['']); await key('t', ['control', 'shift']); await ui.waitForFunction(() => cur().url); await fresh(O + '/two', 'Page two'); await app.evaluate(() => 0); const n = (await urls()).filter(Boolean);
     await app.evaluate(({ app }) => { app.relaunch = () => {}; }); const gone = new Promise(r => app.once('close', r)); await ui.waitForTimeout(600); await ui.evaluate(() => void call('restart')).catch(() => {}); await gone; await open(); assert.deepEqual(await urls(), n); });
   await t('clear on close, and reset', async () => {
