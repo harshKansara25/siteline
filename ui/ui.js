@@ -90,15 +90,16 @@ function mount(t) {
   on('page-favicon-updated', e => { t.icon = e.favicons[0]; const h = hostOf(t.url); if (!t.priv && h && /^https?:/.test(t.icon || '')) { S.icons[h] = t.icon; call('icon', h, t.icon).catch(() => {}); } drawBar(); });
   on('did-fail-load', e => { if (!e.isMainFrame || e.errorCode === -3) return; t.loading = false; t.fail = { code: e.errorCode, name: e.errorDescription, url: e.validatedURL || t.pend || t.url }; t.url = t.fail.url; if (me()) paint(); });
   on('render-process-gone', () => { t.fail = { code: 0, name: 'CRASHED', url: t.url }; if (me()) paint(); });
-  on('close', () => closeTab(t.id));
+  on('close', () => closeTab(t.id)); on('focus', () => comeOver(t));
   on('found-in-page', e => { $('#findn').textContent = e.result.matches ? `${e.result.activeMatchOrdinal} of ${e.result.matches}` : 'No matches'; });
-  on('enter-html-full-screen', () => document.body.classList.add('fs')); on('leave-html-full-screen', () => document.body.classList.remove('fs'));
+  on('enter-html-full-screen', () => { document.body.classList.add('fs'); w.classList.add('full'); }); on('leave-html-full-screen', () => { document.body.classList.remove('fs'); w.classList.remove('full'); });
   on('ipc-message', e => {
     const d = e.args[0];
     if (e.channel === 'bg') { t.bg = d; if (me()) strip(); }
     if (e.channel === 'field') offerFill(t, d);
     if (e.channel === 'fieldkey' && me()) fillKey(d);
     if (e.channel === 'login') { t.login = d; if (me()) drawBar(); }
+    if (e.channel === 'tap') comeOver(t);
     if (e.channel === 'tap' && me()) { if (floating) hideFill(); if (document.body.classList.contains('edit')) endEdit(); }
   });
   $('#stage').append(w);
@@ -128,9 +129,9 @@ function keepZoom(host, z, priv) { const all = priv ? S.privZooms : S.zooms; if 
 async function sleepTabs(now = Date.now()) {
   const wait = (S.settings.sleep || 0) * 6e4; if (!wait || S.downloads.some(d => d.state === 'progressing')) return;
   for (const t of S.tabs) {
-    if (t.id === S.cur || !t.wv || !t.ready || t.priv || t.loading || t.fail || now - t.seen < wait || (S.settings.awake || []).includes(hostOf(t.url))) continue;
+    if (t.id === S.cur || t === beside(cur()) || !t.wv || !t.ready || t.priv || t.loading || t.fail || now - t.seen < wait || (S.settings.awake || []).includes(hostOf(t.url))) continue;
     const nap = await call('nap', t.wc).catch(() => null); if (!nap) continue;
-    if (t.id === S.cur || !S.tabs.includes(t)) { call('nap-drop', nap).catch(() => {}); continue; }
+    if (t.id === S.cur || t === beside(cur()) || !S.tabs.includes(t)) { call('nap-drop', nap).catch(() => {}); continue; }
     t.wv.remove(); Object.assign(t, { wv: null, wc: null, ready: false, nap });
   }
   drawBar();
@@ -138,18 +139,18 @@ async function sleepTabs(now = Date.now()) {
 setInterval(sleepTabs, 60000);
 const visit = t => { if (!t.priv && !isSource(t.url)) call('visit', t.url, t.title).catch(() => {}); };
 async function snap(t) { if (t?.wv && t.ready && !t.fail && t.id === S.cur) { try { t.thumb = await call('snap', t.wc) || t.thumb; } catch {} } }
-function select(id) { const old = cur(); if (old && old.id !== id && $('#grid').hidden) snap(old); if (old) old.seen = Date.now(); hideFill(); S.cur = id; const t = cur(); if (t && !t.wv && t.url) mount(t); endEdit(); closeFind(); paint(); saveTabs(); setTimeout(retone, 150); }
+function select(id) { const old = cur(); if (old && old.id !== id && $('#grid').hidden) snap(old); if (old) old.seen = Date.now(); hideFill(); S.cur = id; const t = cur(); if (t && !t.wv && t.url) mount(t); const m = mate(t); if (m && !m.wv && m.url) mount(m); endEdit(); closeFind(); paint(); saveTabs(); setTimeout(retone, 150); }
 // Closing by hand asks first if words would be lost
 async function closeTabs(...l) { if (l.length === 1 && l[0].pin) return keptOpen(l[0]); const live = l.filter(t => t.wv && t.wc).map(t => t.wc); if (!live.length || await call('may-close', live).catch(() => true)) l.forEach(t => closeTab(t.id)); }
 function closeTab(id) {
   const i = S.tabs.findIndex(t => t.id === id); if (i < 0) return;
-  const [t] = S.tabs.splice(i, 1); t.wv?.remove(); if (t.nap) call('nap-drop', t.nap).catch(() => {});
+  const m = mate(S.tabs[i]), [t] = S.tabs.splice(i, 1); t.wv?.remove(); if (m) m.mate = null; if (t.nap) call('nap-drop', t.nap).catch(() => {});
   if (t.url && !t.priv) S.closed.push({ url: t.url, title: t.title });
   if (t.priv && !S.tabs.some(x => x.priv)) S.privZooms = {}, call('end-private', t.part).catch(() => {});
-  if (S.cur === id) { const same = S.tabs.filter(x => x.priv === t.priv); const n = S.tabs[i]?.priv === t.priv ? S.tabs[i] : same[same.length - 1] || S.tabs[S.tabs.length - 1]; if (n) { S.cur = null; select(n.id); } else newTab(); }
+  if (S.cur === id) { const same = S.tabs.filter(x => x.priv === t.priv); const n = m || S.tabs[i]?.priv === t.priv ? m || S.tabs[i] : same[same.length - 1] || S.tabs[S.tabs.length - 1]; if (n) { S.cur = null; select(n.id); } else newTab(); } else if (m) lay();
   saveTabs(); if (!$('#grid').hidden) drawGrid(); else drawBar();
 }
-let st; const saveTabs = () => { clearTimeout(st); st = setTimeout(() => call('tabs', S.tabs.filter(t => !t.priv && t.url).map(t => ({ url: t.url, title: t.title, on: t.id === S.cur, pin: t.pin }))).catch(() => {}), 400); };
+let st; const saveTabs = () => { clearTimeout(st); st = setTimeout(() => { const l = S.tabs.filter(t => !t.priv && t.url); call('tabs', l.map(t => ({ url: t.url, title: t.title, on: t.id === S.cur, pin: t.pin, mate: t.mate ? l.findIndex(x => x.id === t.mate) : undefined }))).catch(() => {}); }, 400); };
 function go(input) {
   const t = cur(), url = toUrl(input); if (!t) return newTab(url);
   t.fail = null; t.url = url; t.page = null;
@@ -170,7 +171,7 @@ function strip() {
 }
 function paint() {
   const t = cur(); if (!t) return;
-  for (const x of S.tabs) x.wv?.classList.toggle('on', x === t && !x.fail);
+  lay();
   $('#start').hidden = !!t.wv || !!t.page; $('#settings').hidden = t.page !== 'settings'; if (t.page) drawSettings(); else if (!t.wv) drawStart();
   $('#fail').hidden = !t.fail; if (t.fail) drawFail(t);
   flags(); strip(); drawBar(); progress();
@@ -187,7 +188,7 @@ function drawBar() {
   const keep = new Map([...box.children].map(c => [+c.dataset.id, c]));
   const nodes = list.map(x => {
     const c = keep.get(x.id) || el('div', { class: 'tabcap', role: 'tab', draggable: true, oncontextmenu: e => tabMenu(e, x), onmousedown: e => { if (e.button === 1) { e.preventDefault(); closeTabs(x); } else if (e.button === 0 && x.id !== S.cur && !e.target.closest('.cx')) select(x.id); }, ondragstart: e => { dragId = x.id; e.dataTransfer.effectAllowed = 'move'; c.classList.add('drag'); }, ondragend: () => c.classList.remove('drag'), ondragover: e => { e.preventDefault(); if (!dragId || dragId === x.id) return; const a = S.tabs.findIndex(q => q.id === dragId), b = S.tabs.indexOf(x); if (a < 0 || !!S.tabs[a].pin !== !!x.pin) return; const r = c.getBoundingClientRect(), right = e.clientX > r.x + r.width / 2; if ((a < b) !== right) return; S.tabs.splice(b, 0, S.tabs.splice(a, 1)[0]); drawBar(); saveTabs(); } });
-    c.dataset.id = x.id; const on = x === t; c.classList.toggle('on', on); c.classList.toggle('nap', !!x.nap); c.classList.toggle('pinned', !!x.pin); c.setAttribute('aria-selected', on); c.title = on ? '' : (x.title || x.url || 'Start page') + (x.nap ? ' (sleeping)' : '');
+    c.dataset.id = x.id; const on = x === t; c.classList.toggle('on', on); c.classList.toggle('nap', !!x.nap); c.classList.toggle('pinned', !!x.pin); c.classList.toggle('pair', !!beside(t) && (on || x === beside(t))); c.setAttribute('aria-selected', on); c.title = on ? '' : (x.title || x.url || 'Start page') + (x.nap ? ' (sleeping)' : '');
     if (on) c.replaceChildren(t.pin ? ib('tack', 'Unpin tab', () => pinTab(t)) : ib('stop', 'Close tab (Ctrl+W)', () => closeTabs(t)), el('button', { class: 'face' + (web ? '' : ' ph'), title: web ? t.url : 'Search or enter website (Ctrl+L)', onclick: edit }, web && secure && icon(src ? 'code' : 'lock'), web && !secure && !local && el('span', { class: 'bad', text: 'Not secure' }), !web && icon(t.page ? 'gear' : 'glass'), el('span', { text: web ? (src ? 'Source of ' : '') + hostOf(t.url) : t.page ? 'Settings' : 'Search or enter website', style: 'flex:0 1 auto' })), ...(web ? [zoomed(t), speaker(t), t.loading ? ib('reload', 'Stop loading', () => t.wv.stop(), { hot: true }) : ib('reload', 'Reload (Ctrl+R)', reload)].filter(Boolean) : []));
     else if (x.pin) c.replaceChildren(...[tile(x.url, x.title, true), speaker(x)].filter(Boolean));
     else c.replaceChildren(x.url ? tile(x.url, x.title, true) : icon(x.page ? 'gear' : 'star'), el('span', { text: x.title || hostOf(x.url) || 'Start page' }), speaker(x), el('button', { class: 'cx', title: 'Close tab', 'aria-label': 'Close tab', onclick: () => closeTabs(x) }, icon('stop')));
@@ -285,8 +286,9 @@ async function tone(s = $('#sheet'), still = (n => () => S.sheet === n)(S.sheet)
   const t = cur(), web = $('#grid').hidden && t?.wv && !t.fail, set = lit => shade(s, lit);
   if (!web) return set(!dusk());
   const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(t.bg || ''); set(!m || !dim(m.slice(1, 4).map(Number)));
-  const a = s.getBoundingClientRect(), w = t.wv.getBoundingClientRect(), x = Math.max(a.x, w.x), y = Math.max(a.y, w.y), r = { x: x - w.x, y: y - w.y, width: Math.min(a.right, w.right) - x, height: Math.min(a.bottom, w.bottom) - y };
-  if (r.width < 8 || r.height < 8) return; const c = await call('behind', t.wc, r).catch(() => null);
+  const a = s.getBoundingClientRect(), under = p => { const w = p.wv.getBoundingClientRect(), x = Math.max(a.x, w.x), y = Math.max(a.y, w.y); return { wc: p.wc, x: x - w.x, y: y - w.y, width: Math.min(a.right, w.right) - x, height: Math.min(a.bottom, w.bottom) - y }; };
+  const r = [t, beside(t)].filter(Boolean).map(under).sort((p, q) => q.width - p.width)[0]; // in split view, the page that is under most of it
+  if (r.width < 8 || r.height < 8) return; const c = await call('behind', r.wc, r).catch(() => null);
   if (c && still() && cur() === t) set(!dim(c));
 }
 // The page under an open panel changed, so look again.
@@ -313,7 +315,7 @@ async function openMenu() {
   sheet('menu', web ? t.title || hostOf(t.url) : 'Menu', null,
     web && el('div', { class: 'card' }, act('mark', 'Add bookmark', done(() => mark1(false))), act('glasses', 'Add to Reading List', done(() => mark1(true))), !t.priv && act('pin', 'Add to start page', done(() => pinPage(t))), act('phone', 'Open on iPhone', openQr), act('copy', 'Copy link', done(() => { call('copy', t.url); toast('Link copied'); }))),
     web && el('div', { class: 'card' }, read && act('reader', read === 'on' ? 'Hide Reader' : 'Show Reader', done(CMD.reader)), film && act('pip', 'Picture in picture', done(() => tryCall('pip', t.wc))), act('pagefind', 'Find on page', done(openFind)), el('div', { class: 'row' }, icon('zoomin'), el('span', { class: 't' }, el('b', { text: 'Zoom' })), el('div', { class: 'zoom' }, el('button', { class: 'ib', text: '\u2212', 'aria-label': 'Zoom out', onclick: () => zoom(-1) }), z, el('button', { class: 'ib', text: '+', 'aria-label': 'Zoom in', onclick: () => zoom(1) }))), act('down', 'Save as PDF', done(async () => { if (await tryCall('save-page', t.wc)) toast('Page saved'); })), act('print', 'Print', done(() => tryCall('print', t.wc))), ad?.site && act('guard', ad.off ? 'Ads allowed here' : 'Blocking ads', done(async () => { await tryCall('ads-site', t.wc, ad.off); toast(ad.off ? `Blocking ads on ${ad.site}` : `Ads allowed on ${ad.site}`); reload(); }), el('small', { class: 'end', text: ad.off ? 'Block' : ad.blocked ? `${ad.blocked} blocked` : 'On' }))),
-    el('div', { class: 'card' }, act('plus', 'New tab', done(() => newTab())), act('dup', 'Duplicate tab', done(() => duplicate())), act('eye', 'New private tab', done(() => newTab('', { priv: true }))), act('phone', 'iPhone sync', openSync), web && S.browser && act('out', `Open in ${S.browser}`, done(() => tryCall('open-there', t.url))), innerWidth <= 640 && act('down', 'Downloads', openDownloads), innerWidth <= 640 && act('key', 'Passwords', openPasswords), act('gear', 'Settings', openSettings)));
+    el('div', { class: 'card' }, act('plus', 'New tab', done(() => newTab())), act('dup', 'Duplicate tab', done(() => duplicate())), web && act('split', mate(t) ? 'End split view' : 'Split view', done(() => splitNow())), act('eye', 'New private tab', done(() => newTab('', { priv: true }))), act('phone', 'iPhone sync', openSync), web && S.browser && act('out', `Open in ${S.browser}`, done(() => tryCall('open-there', t.url))), innerWidth <= 640 && act('down', 'Downloads', openDownloads), innerWidth <= 640 && act('key', 'Passwords', openPasswords), act('gear', 'Settings', openSettings)));
 }
 async function mark1(reading) { const t = cur(); if (!t.wv) return; const ok = await tryCall('bookmark-add', t.title || t.url, t.url.replace(/^view-source:/, ''), reading); toast(ok ? (reading ? 'Added to Reading List' : 'Bookmark added') : 'Already saved'); await reloadLib(); }
 async function openQr() { const t = cur(), svg = await call('qr', t.url); const q = el('div', { class: 'qr' }); q.append(document.importNode(new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement, true)); sheet('qr', 'Open on iPhone', null, q, el('p', { class: 'note', style: 'text-align:center;margin:0', text: 'Point your iPhone camera at this code and tap the link. The page opens in Safari.' })); }
@@ -532,7 +534,9 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { pai
   document.body.classList.toggle('dev', b.dev); if (b.updatedTo) toast(`Updated to ${b.updatedTo}`);
   const how = b.resume ? 'last' : S.settings.startup || 'last', tabs = how === 'last' ? b.tabs : how === 'pages' ? (S.settings.startPages || []).map((url, i) => ({ url, on: !i })) : []; if (how !== 'last') S.closed = b.tabs.filter(t => !t.pin).slice(-20);
   if (how !== 'last') tabs.unshift(...b.tabs.filter(t => t.pin).map(t => ({ ...t, on: false }))); // pinned ones always come back
-  let on; for (const t of tabs) { const n = newTab(t.url, { title: t.title, background: true, lazy: true, pin: t.pin }); if (t.on) on = n.id; }
+  let on; const made = tabs.map(t => { const n = newTab(t.url, { title: t.title, background: true, lazy: true, pin: t.pin }); if (t.on) on = n.id; return n; });
+  if (how === 'last') tabs.forEach((t, i) => { if (t.mate > i && made[t.mate]) { made[i].mate = made[t.mate].id; made[t.mate].mate = made[i].id; } });
+  cutLine();
   if (on) select(on); else newTab();
   if (S.settings.side) openLibrary('bookmarks');
   window.__ready = true;
