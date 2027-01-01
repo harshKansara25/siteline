@@ -105,4 +105,6 @@ for (const [link, want = link] of [
   ['https://youtu.be/abc?si=zz&t=42', 'https://youtu.be/abc?t=42'], ['https://shop.example/a?si=zz'], ['https://notyoutube.com.example/a?si=zz'], ['https://files.example/a?utm_source=x&X-Amz-Signature=1f'], ['https://shop.example/a?design=2&utm_source=x', 'https://shop.example/a?design=2'],
   ['https://shop.example/a#utm_source=x'], ['https://shop.example/a?next=%E0%A4%A'], ['mailto:desk@shop.example?subject=utm_source'], ['about:blank'], ['']
 ]) assert.equal(clean(link), want, link);
+// GitHub runs each test file on a machine of its own, from a list in release.yml. A file missing there would never be tested before a release.
+assert.deepEqual(/file: \[(.+)\]/.exec(fs.readFileSync(path.join(__dirname, '../.github/workflows/release.yml'), 'utf8'))[1].split(', '), [...require('../package.json').scripts.test.matchAll(/test\/(\w+)\.js/g)].map(m => m[1]));
 Promise.all(later.map(f => f())).then(() => console.log('unit: all passed'), e => { console.error(e); process.exit(1); });

@@ -1,18 +1,24 @@
 # Runs when a version tag arrives (npm run ship pushes one).
-# Tests on Windows, builds the installer, then publishes it. Installed copies pick it up within about four hours.
-# Started by hand (gh workflow run release.yml) it tests and builds, and publishes nothing.
+# Tests on Windows, one machine for each test file, all at the same time. Only when every one has passed it builds the installer and publishes it.
+# Installed copies pick it up within about four hours.
+# Started by hand (npm run practice, or gh workflow run release.yml) it tests and builds, and publishes nothing.
 name: Release
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency: release
 jobs:
-  windows:
+  test:
+    strategy:
+      fail-fast: false # one practice run shows everything that fails
+      matrix:
+        file: [unit, e2e, settings, menus, extras, touch, passwords]
+    name: ${{ matrix.file }}
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -20,7 +26,20 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: node test/${{ matrix.file }}.js
+  windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
       - run: npm run dist
       - run: npm run upload -- --dry
       - if: github.ref_type == 'tag' && github.event_name == 'push'

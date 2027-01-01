@@ -8,9 +8,10 @@ A personal Chromium browser for Windows, built on Electron. Two ideas drive it: 
 |---|---|
 | `npm run dev` | Run from source. Saving in `ui/` reloads the window, saving in `src/` restarts the app. Ctrl+Alt+I inspects Siteline's own interface. |
 | `npm test` | Unit tests, then about 130 end-to-end checks in the real browser. Screenshots land in `shots/`: look at them after any visual change. To save time run the parts side by side: `node test/e2e.js 1` and `2`, `node test/settings.js 1`, `2` and `3`, `node test/menus.js 1`, `2` and `3`, `node test/extras.js`, `node test/touch.js`, `node test/passwords.js`. Not while the computer is busy, with a game for example: tests then fail that are fine. Only part 2 of the menu tests touches the real clipboard, and it puts back what was there; it fails while Windows is locked, because no program can open the clipboard then. |
-| `npm run ship` | Test, raise the version, commit, tag, push. GitHub builds the installer and installed copies update themselves. For a bigger step: `npm version minor`. |
+| `npm run test:github` | The same tests as GitHub sees them: a window of 1024 by 720 and longer waits. `npm run test:github -- touch` runs one file. Use it after changing a test or anything that depends on the size of the window. |
+| `npm run ship` | Test here, then a practice run on GitHub, and only when both pass raise the version, commit, tag, push. GitHub builds the installer and installed copies update themselves. For a bigger step: `npm version minor`. |
 | `npm run dist` | Build the installer here, into `dist/`, without publishing. |
-| `gh workflow run release.yml` | Practice run: GitHub tests and builds, and publishes nothing. |
+| `npm run practice` | Practice run: GitHub tests and builds the newest commit, and publishes nothing. It makes the commit public. |
 | `npm run engine -- --dry` | Show which Chromium, Bitwarden and updater versions are due. |
 | `npm run icon` | Rebuild the PNG and ICO after editing `ui/icon.svg`. |
 
@@ -43,7 +44,7 @@ Three copies never share data: the installed app uses `%APPDATA%\Siteline`, sour
 - `ui/peek.js` the card under a tab when the mouse rests on it
 - `ui/touch.js` two fingers on a touchpad: swiping goes back and forward, pinching magnifies the page. `frame()` puts every page (`t.wv`) into a frame that can scroll (`t.pane`)
 - `ui/ui.js` the rest of the interface, plain JavaScript
-- `.github/workflows/` `release.yml` builds on a version tag, `engine.yml` updates Chromium every week
+- `.github/workflows/` `release.yml` tests each file on its own machine and builds on a version tag (a new test file goes into its list and into `npm test`), `engine.yml` updates Chromium every week
 
 ## Rules that protect the person using it
 
